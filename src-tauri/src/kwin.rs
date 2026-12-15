@@ -123,6 +123,11 @@ function pin() {{
     if (!w) return;
     if (w !== pinned) {{
         pinned = w;
+        // GTK's skip-taskbar hint keeps it off the task manager only; the
+        // window switcher (Alt/Meta+Tab) and pager/overview need their own.
+        w.skipTaskbar = true;
+        w.skipSwitcher = true;
+        w.skipPager = true;
         w.frameGeometryChanged.connect(pin);
         w.outputChanged.connect(pin);
     }}
