@@ -4,3 +4,8 @@ src-tauri/target/
 src-tauri/gen/
 src-tauri/binaries/
 dist-linux/
+
+# Updater signing key (never commit)
+*.key
+*.key.password
+*.key.pub
