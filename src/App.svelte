@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { fade } from 'svelte/transition';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { init, media, focus, claude, clock, fmt, setClockSeconds, settings, activeAgents, waitingAgent, calPill, calCmd, update, audio, osd, sys, weather } from './lib/store.svelte.js';
@@ -329,7 +330,12 @@
   <i class="ear r" aria-hidden="true"></i>
 
   <div class="shell">
-  <div class="glow" aria-hidden="true"></div>
+  <!-- A new colour fades in over the old one. Animating the gradient's colour
+       instead made WebKit paint a new gradient every frame and keep the memory:
+       ~4 MB per panel change, past 300 MB after a while. -->
+  {#key `${tint}|${glow}`}
+    <div class="glow" aria-hidden="true" style="--gc:{tint.join(' ')};--ga:{0.4 * glow}" transition:fade={{ duration: 700 }}></div>
+  {/key}
 
   <div class="pill-layer" class:shown={!open && !line} aria-hidden={open || line}>
     {#if acts.length}<Pill {acts} />{/if}
@@ -408,8 +414,7 @@
       left 0.6s var(--spring),
       height 0.6s var(--spring),
       transform 0.45s var(--spring),
-      opacity 0.15s ease,
-      --tr 0.8s ease, --tg 0.8s ease, --tb 0.8s ease, --glow 0.8s ease;
+      opacity 0.15s ease;
   }
   .island.line { --r: 5px; --ear: 4px; }
   .island.open { --r: 30px; --ear: 14px; }
@@ -452,7 +457,7 @@
     inset: 0;
     pointer-events: none;
     background:
-      radial-gradient(120% 100% at 50% 150%, rgb(var(--tr) var(--tg) var(--tb) / calc(0.4 * var(--glow))) 0%, transparent 65%);
+      radial-gradient(120% 100% at 50% 150%, rgb(var(--gc) / var(--ga)) 0%, transparent 65%);
   }
 
   /* Both layers always exist; only these classes change. Hidden layers are also
