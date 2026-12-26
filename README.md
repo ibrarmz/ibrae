@@ -97,6 +97,7 @@ Para regrabar el GIF de arriba con datos de ejemplo (sin tu música, calendario 
 
 - **Iniciar con el sistema** (registro de Windows / `~/.config/autostart` en Linux)
 - **Posición:** izquierda, centro o derecha
+- **Hora:** automática (la que diga el sistema), 12 h o 24 h
 - **Pantalla** (con más de un monitor): la principal, una fija (se recuerda por su nombre aunque reconectes cables; si la desconectas, la isla espera en la principal) o **donde esté el cursor**: se muda al monitor donde dejes el cursor un segundo. En Linux con Wayland, "donde esté el cursor" solo ve el cursor sobre apps X11.
 - **Espera para abrir** al pasar el cursor, sin y con actividad (100 ms en 100 ms)
 - **Modo fantasma** y **esconder con ventanas maximizadas**

@@ -66,6 +66,7 @@ export const settings = $state({
   weather_place: null,
   weather_units: 'c',
   weather_rain: true,
+  clock: 'auto',
   tabs_v: 1,
 });
 
@@ -244,7 +245,14 @@ export const fmt = {
     return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
   },
   short: (sec) => `${Math.floor(sec / 60)}:${pad(Math.floor(sec % 60))}`,
-  hm: (d) => d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }),
+  // settings.clock: 'auto' leaves 12/24 h to the engine's locale data, which
+  // differs between WebKit builds (the AppImage's says 24 h, Fedora's 12 h).
+  hm: (d) =>
+    d.toLocaleTimeString('es-MX', {
+      hour: 'numeric',
+      minute: '2-digit',
+      ...(settings.clock === '12' ? { hourCycle: 'h12' } : settings.clock === '24' ? { hourCycle: 'h23' } : {}),
+    }),
   // Calendar times: always "09:30", so agenda columns line up.
   hm24: (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`,
   dateTag: (d) => `${DAYS[d.getDay()]} ${pad(d.getDate())} ${MONTHS[d.getMonth()]}`,

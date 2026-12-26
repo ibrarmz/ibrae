@@ -16,6 +16,8 @@ pub struct Settings {
     pub position: String,
     /// "primary" | "cursor" (follows the cursor) | a monitor key (monitors.rs).
     pub monitor: String,
+    /// Clock: "auto" (what the system's locale data says), "12" or "24".
+    pub clock: String,
     /// ms the cursor must rest on the island to open it: idle / something active.
     pub dwell_idle: u32,
     pub dwell_busy: u32,
@@ -99,6 +101,7 @@ impl Default for Settings {
             weather_place: None,
             weather_units: "c".into(),
             weather_rain: true,
+            clock: "auto".into(),
             tabs_v: TABS_V,
         }
     }
@@ -108,6 +111,9 @@ impl Settings {
     fn sanitize(mut self) -> Self {
         if !matches!(self.position.as_str(), "left" | "center" | "right") {
             self.position = "center".into();
+        }
+        if !matches!(self.clock.as_str(), "auto" | "12" | "24") {
+            self.clock = "auto".into();
         }
         if self.monitor.trim().is_empty() {
             self.monitor = crate::monitors::PRIMARY.into();

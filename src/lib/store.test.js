@@ -92,6 +92,15 @@ describe('calDay', () => {
 });
 
 describe('fmt', () => {
+  it('formats the clock in 12 or 24 h as set', () => {
+    const d = new Date(2026, 11, 26, 13, 5);
+    settings.clock = '24';
+    expect(fmt.hm(d)).toBe('13:05');
+    settings.clock = '12';
+    expect(fmt.hm(d)).toMatch(/^1:05\s?p/);
+    settings.clock = 'auto';
+  });
+
   it('mm:ss rounds up so 0:00 only shows at the end', () => {
     expect(fmt.mmss(65_000)).toBe('01:05');
     expect(fmt.mmss(59_001)).toBe('01:00');

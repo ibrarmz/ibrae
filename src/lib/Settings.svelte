@@ -15,6 +15,11 @@
     { id: 'sys', label: 'Sistema' },
     { id: 'cal', label: 'Calendario' },
   ];
+  const CLOCKS = [
+    { id: 'auto', label: 'Auto' },
+    { id: '12', label: '12 h' },
+    { id: '24', label: '24 h' },
+  ];
   const POSITIONS = [
     { id: 'left', label: 'Izquierda' },
     { id: 'center', label: 'Centro' },
@@ -140,6 +145,14 @@
         <span class="seg" role="group" aria-label="Posición de la isla">
           {#each POSITIONS as p}
             <button class:on={settings.position === p.id} aria-pressed={settings.position === p.id} onclick={() => set({ position: p.id })}>{p.label}</button>
+          {/each}
+        </span>
+      </div>
+      <div class="row">
+        <span>Hora</span>
+        <span class="seg" role="group" aria-label="Formato de la hora">
+          {#each CLOCKS as c}
+            <button class:on={settings.clock === c.id} aria-pressed={settings.clock === c.id} title={c.id === 'auto' ? 'La que diga el sistema' : ''} onclick={() => set({ clock: c.id })}>{c.label}</button>
           {/each}
         </span>
       </div>
