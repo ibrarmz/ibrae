@@ -22,7 +22,7 @@ Una isla dinámica para **Windows y Linux** que vive arriba de tu pantalla: lo q
 - **Claude Code** en vivo: qué fase lleva (leer, editar, probar), el diff que está escribiendo, sus subagentes, y se asoma cuando termina. Cuando **pide permiso**, contestas desde la isla: **Permitir**, **Siempre** o **Denegar**, sin volver a la terminal.
 - **Volumen y brillo** estilo Mac: al subir o bajar el volumen, silenciar, cambiar el brillo o conectar audífonos, la píldora lo muestra. En Sistema → *Sonido y pantalla* hay barras de volumen y brillo y cambias la salida de audio con un clic. En Linux funciona con PipeWire o PulseAudio (`pactl`), y el brillo solo con la pantalla de una laptop.
 - **Calendario** de Google, Outlook o iCloud (link iCal, sin iniciar sesión): tu agenda del día, «Daily en 12 min» en la píldora, aviso un minuto antes y botón **Unirse** a Meet, Zoom o Teams.
-- **Clima** en Inicio (Open-Meteo, sin cuenta): temperatura, cielo, máxima y mínima, y un aviso en la píldora si va a llover en la próxima media hora. Apagado por defecto.
+- **Clima** en Inicio (Open-Meteo, sin cuenta): una tarjeta con temperatura, cielo, máxima y mínima, y un aviso en la píldora si va a llover en la próxima media hora. Ocupa el lugar de la tarjeta de Focus, que vuelve mientras corre una sesión. Apagado por defecto.
 - **Focus** (pomodoro), **notas rápidas** y **sistema** (CPU, memoria, disco, batería).
 - **Varios monitores:** en la pantalla que elijas, o siguiendo al cursor de un monitor a otro.
 - **No estorba:** sin actividad es una línea de 64 px; si el cursor solo pasa, se vuelve transparente y los clics atraviesan; se esconde con ventanas maximizadas.

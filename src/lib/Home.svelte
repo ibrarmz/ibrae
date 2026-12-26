@@ -36,24 +36,19 @@
   const wx = $derived(settings.weather && weather.data?.temp != null ? weather.data : null);
   const wxLook = $derived(wx && wxInfo(wx.code, wx.is_day));
 
+  // The third card: the weather, unless it's off (no city) or a focus session
+  // is running, when its countdown matters more.
+  const showWx = $derived(wx && !focus.running);
+
   const focusLine = $derived(
     focus.running ? `${fmt.mmss(focusRemaining())} restantes` : `${focusMins()}:00 · listo para iniciar`,
   );
 </script>
 
 <div class="home">
-  <div class="clock" class:tight={wx}>
+  <div class="clock">
     <div class="big">{fmt.hm(now).replace(/\s?[ap]\.?\s?m\.?$/i, '')}</div>
     <div class="date">{fmt.dateLong(now)}</div>
-    {#if wx}
-      <div class="wx" title={wx.error ? `Sin actualizar: ${wx.error}` : ''}>
-        <span class="wico">{@html icon(wxLook.icon, 24, 1.7)}</span>
-        <span class="wlines">
-          <span class="wtop"><span class="wtemp num">{deg(wx.temp)}</span><span class="wtxt">{[wxLook.label, wx.place].filter(Boolean).join(' · ')}</span></span>
-          <span class="wdetail">{wxDetail(wx)}</span>
-        </span>
-      </div>
-    {/if}
     <div class="date">{focus.sessions} {focus.sessions === 1 ? 'sesión' : 'sesiones'} de focus hoy</div>
     {#if memory !== null}<div class="mem">Esta isla usa {memory} MB</div>{/if}
   </div>
@@ -66,10 +61,21 @@
       <span class="ico clay" class:wait={claude.session?.status === 'waiting'}>{@html icon('spark', 16, 2)}</span>
       <span class="txt"><span class="label">CLAUDE</span><span class="v">{claudeLine}</span></span>
     </button>
-    <button class="card" onclick={() => go('focus')}>
-      <span class="ico">{@html icon('timer', 16, 2)}</span>
-      <span class="txt"><span class="label">FOCUS</span><span class="v">{focusLine}</span></span>
-    </button>
+    {#if showWx}
+      <div class="card wxcard" title={wx.error ? `Sin actualizar: ${wx.error}` : [wxLook.label, wxDetail(wx)].filter(Boolean).join(' · ')}>
+        <span class="ico wx">{@html icon(wxLook.icon, 18, 1.8)}</span>
+        <span class="txt">
+          <span class="label">CLIMA{wx.place ? ` · ${wx.place.toUpperCase()}` : ''}</span>
+          <span class="v"><span class="num">{deg(wx.temp)}</span> {wxLook.label}</span>
+          <span class="sub">{wxDetail(wx)}</span>
+        </span>
+      </div>
+    {:else}
+      <button class="card" onclick={() => go('focus')}>
+        <span class="ico">{@html icon('timer', 16, 2)}</span>
+        <span class="txt"><span class="label">FOCUS</span><span class="v">{focusLine}</span></span>
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -85,17 +91,6 @@
   .big { font-size: 64px; line-height: 1; font-weight: 500; letter-spacing: -0.02em; }
   .date { font-family: var(--sans); font-size: 14px; color: var(--dim); }
   .date:first-letter { text-transform: uppercase; }
-  /* With the weather there are two more lines: a bit less air so it all fits. */
-  .clock.tight { gap: 5px; }
-  .clock.tight .big { font-size: 56px; }
-  .wx { display: flex; align-items: center; gap: 10px; align-self: flex-start; max-width: 100%; margin: 3px 0 2px; padding: 6px 12px 6px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
-  .wico { display: grid; flex: none; color: #f5c26b; }
-  .wlines { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .wtop { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .wtemp { font-size: 16px; font-weight: 500; }
-  .wtxt, .wdetail { min-width: 0; font-family: var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wtxt { font-size: 13px; color: var(--dim); }
-  .wdetail { font-size: 11.5px; color: var(--faint); }
   .mem { font-size: 11px; color: var(--faint); margin-top: 4px; }
   .cards { display: flex; flex-direction: column; justify-content: center; gap: 8px; }
   .card {
@@ -120,6 +115,11 @@
     background: rgba(139, 92, 246, 0.22);
     color: var(--violet);
   }
+  .ico.wx { background: rgba(245, 194, 107, 0.18); color: #f5c26b; }
+  /* Nothing to open: the weather lives here and in Ajustes. */
+  .wxcard { padding: 8px 12px; cursor: default; }
+  .wxcard:hover { background: rgba(255, 255, 255, 0.06); }
+  .sub { font-family: var(--sans); font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ico.clay { background: rgba(217, 119, 87, 0.22); color: #e8916f; }
   .ico.wait { background: rgba(255, 140, 60, 0.3); color: #ffb585; }
   .txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
