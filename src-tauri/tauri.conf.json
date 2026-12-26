@@ -42,6 +42,10 @@
     "shortDescription": "A different layer of your desktop.",
     "longDescription": "IBRÆ: una capa distinta de tu escritorio. Música, Claude Code, calendario, focus, notas y sistema, siempre a mano arriba de la pantalla.",
     "externalBin": ["binaries/island-hook"],
+    "linux": {
+      "deb": { "recommends": ["pulseaudio-utils", "libgtk-layer-shell0"] },
+      "rpm": { "recommends": ["pulseaudio-utils", "gtk-layer-shell"] }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

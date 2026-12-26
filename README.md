@@ -153,22 +153,22 @@ Los hooks de Claude Code usan un canal local (named pipe / socket Unix), nunca l
 
 | Pieza | Windows | Linux |
 | --- | --- | --- |
-| Ventana transparente, siempre encima, clic a través | Probado | Compila; ventana creada en su lugar (Xvfb) |
-| Píldora, expansión, modo fantasma, se esconde con ventanas maximizadas | Probado | Compila; sin probar en escritorio real |
-| Inicio, Focus | Probado | Compila |
-| Música | SMTC, probado | MPRIS, compila; sin probar |
+| Ventana transparente, siempre encima, clic a través | Probado | Probado en KDE Plasma Wayland (capa nativa y XWayland); fuera de Alt+Tab |
+| Píldora, expansión, modo fantasma, se esconde con ventanas maximizadas | Probado | Píldora, expansión y ventanas maximizadas probadas en KDE Wayland; sin modo fantasma |
+| Inicio, Focus | Probado | Inicio (con clima) probado en KDE; Focus compila |
+| Música | SMTC, probado | MPRIS probado en KDE (navegador: canción, adelantar) |
 | Claude: fases, diff, permisos, terminó | Probado con eventos simulados | Canal y `island-hook` probados en contenedor |
-| Notas: nota rápida con guardado automático, botón **+** del dock | Probado (render) | Compila |
-| Sistema: CPU con historial, memoria, disco, batería, tiempo encendido, RAM de la isla | Probado | Compila |
+| Notas: nota rápida con guardado automático, botón **+** del dock | Probado (render) | Teclado probado en KDE Wayland |
+| Sistema: CPU con historial, memoria, disco, batería, tiempo encendido, RAM de la isla | Probado | Compila; elección de batería con pruebas |
 | Volumen, silencio, salida de audio y brillo (avisos y controles) | Probado | Volumen, silencio y salida probados en contenedor (PulseAudio); brillo sin probar |
-| Ajustes, posición, autoarranque | Probado en la app instalada | Compila |
+| Ajustes, posición, autoarranque | Probado en la app instalada | Ajustes probados en KDE; autoarranque compila |
 | Calendario iCal: agenda, avisos, Unirse, conectar copiando el link | Probado con Google (calendario real) | Compila |
-| Actualización automática | Probada de 0.1.13 a 0.1.14 con el instalador `.exe` | Avisa y abre la descarga |
-| Instalador / desinstalador | NSIS por usuario, probado instalar → usar → desinstalar | `.deb` / `.rpm` generados en Docker, sin instalar en un escritorio real; AppImage se actualiza solo (probado en Docker de 0.4.90 a 0.4.91) |
+| Actualización automática | Probada de 0.1.13 a 0.1.14 con el instalador `.exe` | AppImage: se actualiza solo, probado de 0.4.6 a 0.4.10 en KDE; `.deb`/`.rpm`: avisa y abre la descarga |
+| Instalador / desinstalador | NSIS por usuario, probado instalar → usar → desinstalar | AppImage usado a diario en KDE; `.deb` / `.rpm` generados en Docker, sin instalar en un escritorio real |
 
 Las notas se guardan en `notes.md` dentro de la carpeta de datos de la app (`%APPDATA%\dev.dynamicisland.island` en Windows, `~/.local/share/dev.dynamicisland.island` en Linux). Mientras escribes, la isla no se cierra al sacar el cursor; se cierra al hacer clic en otra app, y en Windows le devuelve el teclado a la app donde estabas.
 
-En Linux con Wayland, la isla es una capa nativa de Wayland (layer-shell) en KDE Plasma, Hyprland, Sway y otros escritorios que la soportan: queda arriba del todo, encima del panel, nítida con escalado fraccionario y fuera de Alt+Tab. Necesita `gtk-layer-shell` (en Fedora y Bazzite ya viene; en Debian/Ubuntu es `libgtk-layer-shell0`); sin él, o en GNOME (que no la soporta), corre por XWayland como antes. Para forzar XWayland: `ISLAND_BACKEND=x11`. "Ventana maximizada" detecta todas las apps en KDE; en GNOME solo las apps X11, y en Hyprland/Sway todavía no. El modo "donde esté el cursor" no sigue al cursor en Wayland.
+En Linux con Wayland, la isla es una capa nativa de Wayland (layer-shell) en KDE Plasma, Hyprland, Sway y otros escritorios que la soportan: queda arriba del todo, encima del panel, nítida con escalado fraccionario y fuera de Alt+Tab. Necesita `gtk-layer-shell` (en Fedora y Bazzite ya viene; en Debian/Ubuntu es `libgtk-layer-shell0`, y los paquetes `.deb`/`.rpm` lo recomiendan); sin él, o en GNOME (que no la soporta), corre por XWayland como antes. Para forzar XWayland: `ISLAND_BACKEND=x11`. "Ventana maximizada" detecta todas las apps en KDE; en GNOME solo las apps X11, y en Hyprland/Sway todavía no. El modo "donde esté el cursor" no sigue al cursor en Wayland.
 
 ## Rendimiento medido (Windows 11, build release)
 

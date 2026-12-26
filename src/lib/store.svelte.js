@@ -22,7 +22,7 @@ export const claude = $state({ session: null, hooks: null, perms: [] });
 
 export const claudeCmd = {
   hooks: (action) =>
-    invoke('claude_hooks', { action }).then((v) => (claude.hooks = v)),
+    invoke('claude_hooks', { action }).then((v) => { claude.hooks = v; }),
   // decision: 'allow' | 'always' | 'deny'
   answer: (id, decision) => invoke('claude_permission', { id, decision }),
 };
@@ -88,10 +88,10 @@ export async function init() {
   Object.assign(settings, await invoke('settings_get'));
   await listen('settings', (e) => Object.assign(settings, e.payload));
   claude.session = await invoke('claude_snapshot');
-  await listen('claude', (e) => (claude.session = e.payload));
+  await listen('claude', (e) => { claude.session = e.payload; });
   claude.perms = await invoke('claude_permissions');
-  await listen('claude-perm', (e) => (claude.perms = e.payload));
-  claudeCmd.hooks('status').catch(() => (claude.hooks = null));
+  await listen('claude-perm', (e) => { claude.perms = e.payload; });
+  claudeCmd.hooks('status').catch(() => { claude.hooks = null; });
   Object.assign(audio, await invoke('audio_snapshot'));
   await listen('audio', (e) => {
     Object.assign(audio, e.payload.status);
@@ -106,8 +106,8 @@ export async function init() {
   media.track = snap.track;
   media.art = snap.art;
   Object.assign(focus, await invoke('focus_get'));
-  await listen('media', (e) => (media.track = e.payload));
-  await listen('media-art', (e) => (media.art = e.payload));
+  await listen('media', (e) => { media.track = e.payload; });
+  await listen('media-art', (e) => { media.art = e.payload; });
   await listen('focus', (e) => Object.assign(focus, e.payload));
   Object.assign(update, await invoke('update_status'));
   await listen('update', (e) => Object.assign(update, e.payload));
