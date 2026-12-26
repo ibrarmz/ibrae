@@ -54,7 +54,7 @@ struct Hit {
 pub struct HitState {
     hit: Mutex<Hit>,
     /// Window origin in physical px and its scale factor.
-    origin: Mutex<(f64, f64, f64)>,
+    pub(crate) origin: Mutex<(f64, f64, f64)>,
     /// Displays as of the last check, the one the island is on, the
     /// `settings.monitor` value it was placed for, and in "cursor" mode the
     /// monitor being followed.
@@ -132,7 +132,21 @@ pub fn place_window(win: &WebviewWindow) {
         "right" => mx + mw - width - margin,
         _ => mx + (mw - width) / 2,
     };
-    let _ = win.set_position(PhysicalPosition::new(x, my));
+    // A layer surface is placed by the compositor: monitor + margin, in logical px.
+    #[cfg(target_os = "linux")]
+    let layered = crate::layer::active();
+    #[cfg(not(target_os = "linux"))]
+    let layered = false;
+    if layered {
+        #[cfg(target_os = "linux")]
+        crate::layer::place(
+            win,
+            ((mx as f64 / sf).round() as i32, (my as f64 / sf).round() as i32),
+            ((x - mx) as f64 / sf).round() as i32,
+        );
+    } else {
+        let _ = win.set_position(PhysicalPosition::new(x, my));
+    }
     // Size it for *this* monitor's scale: the window is created at the scale of
     // whichever monitor Windows picked first, and moving it to one with another
     // DPI doesn't always rescale it, which left the island cut off on the right.
@@ -141,6 +155,8 @@ pub fn place_window(win: &WebviewWindow) {
     *state.current.lock().unwrap() = m.key;
     *state.mode.lock().unwrap() = settings.monitor;
     *state.mons.lock().unwrap() = mons;
+    #[cfg(target_os = "linux")]
+    crate::kwin::moved(win);
 }
 
 /// Run every few hundred ms by the cursor / covered loops. Every ~2 s: re-place
@@ -228,9 +244,10 @@ pub fn start(win: WebviewWindow) {
     #[cfg(target_os = "linux")]
     {
         platform::watch_leave(&win);
-        // Plasma Wayland: KWin sees native Wayland windows, X11 doesn't.
+        // Plasma Wayland: KWin sees native Wayland windows, X11 doesn't. A layer
+        // surface can't use the X11 check at all (it would only see XWayland apps).
         let kwin = crate::kwin::wanted() && crate::kwin::start(win.clone());
-        watch_covered(win, !kwin);
+        watch_covered(win, !kwin && !crate::layer::active());
         return;
     }
     #[allow(unreachable_code)]

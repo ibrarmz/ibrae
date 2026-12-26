@@ -1765,6 +1765,7 @@ dependencies = [
  "chrono-tz",
  "gtk",
  "image",
+ "libloading",
  "rrule",
  "serde",
  "serde_json",

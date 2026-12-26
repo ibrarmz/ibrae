@@ -167,7 +167,7 @@ Los hooks de Claude Code usan un canal local (named pipe / socket Unix), nunca l
 
 Las notas se guardan en `notes.md` dentro de la carpeta de datos de la app (`%APPDATA%\dev.dynamicisland.island` en Windows, `~/.local/share/dev.dynamicisland.island` en Linux). Mientras escribes, la isla no se cierra al sacar el cursor; se cierra al hacer clic en otra app, y en Windows le devuelve el teclado a la app donde estabas.
 
-En Linux la isla corre por X11/XWayland en todos los escritorios (GNOME no permite a una app de Wayland colocarse sola ni quedarse encima). En una sesión Wayland, "ventana maximizada" solo detecta apps X11.
+En Linux con Wayland, la isla es una capa nativa de Wayland (layer-shell) en KDE Plasma, Hyprland, Sway y otros escritorios que la soportan: queda arriba del todo, encima del panel, nítida con escalado fraccionario y fuera de Alt+Tab. Necesita `gtk-layer-shell` (en Fedora y Bazzite ya viene; en Debian/Ubuntu es `libgtk-layer-shell0`); sin él, o en GNOME (que no la soporta), corre por XWayland como antes. Para forzar XWayland: `ISLAND_BACKEND=x11`. "Ventana maximizada" detecta todas las apps en KDE; en GNOME solo las apps X11, y en Hyprland/Sway todavía no. El modo "donde esté el cursor" no sigue al cursor en Wayland.
 
 ## Rendimiento medido (Windows 11, build release)
 

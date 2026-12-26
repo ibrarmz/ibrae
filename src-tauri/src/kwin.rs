@@ -6,8 +6,8 @@
 //! pins the island to the top edge, over a top panel (KWin would otherwise
 //! place it below the panel).
 
-use std::sync::OnceLock;
-use tauri::WebviewWindow;
+use std::sync::{Mutex, OnceLock};
+use tauri::{Manager, WebviewWindow};
 use zbus::{blocking::Connection, interface};
 
 const BUS_NAME: &str = "dev.dynamicisland.Island";
@@ -15,6 +15,8 @@ const OBJ_PATH: &str = "/Island";
 const PLUGIN: &str = "dynamic-island-covered";
 
 static CONN: OnceLock<Connection> = OnceLock::new();
+/// Where the island is (logical px), as the loaded script knows it.
+static AT: Mutex<Option<(i32, i32)>> = Mutex::new(None);
 
 struct Island {
     win: WebviewWindow,
@@ -49,28 +51,51 @@ pub fn start(win: WebviewWindow) -> bool {
 }
 
 fn try_start(win: WebviewWindow) -> zbus::Result<()> {
+    let at = island_at(&win);
     let conn = zbus::blocking::connection::Builder::session()?
         .name(BUS_NAME)?
         .serve_at(OBJ_PATH, Island { win })?
         .build()?;
+    load(&conn, at)?;
+    *AT.lock().unwrap() = Some(at);
+    let _ = CONN.set(conn);
+    Ok(())
+}
 
+/// A point inside the island, in KWin's (logical) coordinates. A layer surface
+/// isn't a normal window the script can find, so it goes by this point.
+fn island_at(win: &WebviewWindow) -> (i32, i32) {
+    let (x, y, sf) = *win.state::<crate::hit::HitState>().origin.lock().unwrap();
+    let sf = if sf > 0.0 { sf } else { 1.0 };
+    ((x / sf).round() as i32 + 20, (y / sf).round() as i32 + 5)
+}
+
+/// The island moved (another monitor, position): tell the script.
+pub fn moved(win: &WebviewWindow) {
+    let Some(conn) = CONN.get() else { return };
+    let at = island_at(win);
+    let mut last = AT.lock().unwrap();
+    if *last != Some(at) && load(conn, at).is_ok() {
+        *last = Some(at);
+    }
+}
+
+fn load(conn: &Connection, at: (i32, i32)) -> zbus::Result<()> {
     // The file must be readable by KWin on the host; XDG_RUNTIME_DIR is shared
     // with distrobox / toolbox containers too.
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let path = dir.join(format!("{PLUGIN}.js"));
-    std::fs::write(&path, script(std::process::id())).map_err(|e| zbus::Error::Failure(e.to_string()))?;
+    std::fs::write(&path, script(std::process::id(), at)).map_err(|e| zbus::Error::Failure(e.to_string()))?;
 
     // A previous run (crash, kill) may have left its copy loaded.
-    let _ = scripting(&conn, "unloadScript", &(PLUGIN,));
-    let id: i32 = scripting(&conn, "loadScript", &(path.to_string_lossy().as_ref(), PLUGIN))?.body().deserialize()?;
+    let _ = scripting(conn, "unloadScript", &(PLUGIN,));
+    let id: i32 = scripting(conn, "loadScript", &(path.to_string_lossy().as_ref(), PLUGIN))?.body().deserialize()?;
     if id < 0 {
         return Err(zbus::Error::Failure("KWin no cargó el script".into()));
     }
     // KWin 6 path; KWin 5 used "/<id>".
     let run = |p: String| conn.call_method(Some("org.kde.KWin"), p.as_str(), Some("org.kde.kwin.Script"), "run", &());
     run(format!("/Scripting/Script{id}")).or_else(|_| run(format!("/{id}")))?;
-
-    let _ = CONN.set(conn);
     Ok(())
 }
 
@@ -88,11 +113,14 @@ where
     conn.call_method(Some("org.kde.KWin"), "/Scripting", Some("org.kde.kwin.Scripting"), method, body)
 }
 
-fn script(pid: u32) -> String {
+fn script(pid: u32, (ax, ay): (i32, i32)) -> String {
     format!(
         r#"// Loaded by IBRAE. Tells it when the active window is maximized or
 // fullscreen on the island's monitor.
 const ISLAND_PID = {pid};
+// A point inside the island: finds its monitor when it isn't a normal window
+// (as a layer-shell surface).
+const ISLAND_AT = {{ x: {ax}, y: {ay} }};
 let last = null;
 let watched = null;
 
@@ -111,7 +139,13 @@ function island() {{
 
 function islandOutput() {{
     const w = island();
-    return w ? w.output : null;
+    if (w) return w.output;
+    const screens = workspace.screens || [];
+    for (let i = 0; i < screens.length; i++) {{
+        const g = screens[i].geometry;
+        if (ISLAND_AT.x >= g.x && ISLAND_AT.x < g.x + g.width && ISLAND_AT.y >= g.y && ISLAND_AT.y < g.y + g.height) return screens[i];
+    }}
+    return null;
 }}
 
 // KWin keeps X11 windows out of panels when it places them, so the island

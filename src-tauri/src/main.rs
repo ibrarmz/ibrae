@@ -8,6 +8,8 @@ mod focus;
 mod hit;
 #[cfg(target_os = "linux")]
 mod kwin;
+#[cfg(target_os = "linux")]
+mod layer;
 mod media;
 mod migrate;
 mod monitors;
@@ -57,10 +59,11 @@ fn main() {
         _ => {}
     }
 
-    // Linux: Wayland doesn't let a normal window position itself or stay on top
-    // (GNOME has no layer-shell), so run through XWayland everywhere for now.
+    // Linux: Wayland doesn't let a normal window position itself or stay on top.
+    // Where the compositor has layer-shell (KDE, Hyprland, Sway…) the island is
+    // a layer surface (layer.rs); elsewhere (GNOME) it runs through XWayland.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() && !layer::choose() {
         std::env::set_var("GDK_BACKEND", "x11");
     }
     #[cfg(target_os = "linux")]
@@ -171,6 +174,17 @@ fn main() {
             let win = app.get_webview_window("island").expect("island window missing");
             #[cfg(target_os = "linux")]
             webkit::tune(&win);
+            // The compositor turned out to have no layer-shell: start again on XWayland.
+            #[cfg(target_os = "linux")]
+            if layer::active() && !layer::init(&win) {
+                eprintln!("layer-shell no disponible; reiniciando con XWayland");
+                let _ = std::process::Command::new(std::env::current_exe()?)
+                    .args(std::env::args_os().skip(1))
+                    .env("ISLAND_BACKEND", "x11")
+                    .env("ISLAND_RESTART", "1")
+                    .spawn();
+                std::process::exit(0);
+            }
             hit::place_window(&win);
             win.show()?;
             // Demo: the real cursor must not open or fade the island mid-recording.

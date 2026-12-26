@@ -74,6 +74,8 @@ x11rb = "0.13"
 zbus = "5"
 # Same version and features wry already uses; only for tuning the webview.
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# Opens libgtk-layer-shell at run time (native Wayland), so packages don't need it.
+libloading = "0.7"
 
 [profile.release]
 opt-level = "s"
