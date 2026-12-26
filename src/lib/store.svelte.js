@@ -62,6 +62,10 @@ export const settings = $state({
   cal_hide_allday: false,
   cal_only_links: false,
   check_updates: true,
+  weather: false,
+  weather_place: null,
+  weather_units: 'c',
+  weather_rain: true,
   tabs_v: 1,
 });
 
@@ -109,6 +113,8 @@ export async function init() {
   await listen('update', (e) => Object.assign(update, e.payload));
   Object.assign(calendar, await invoke('cal_snapshot'));
   await listen('calendar', (e) => Object.assign(calendar, e.payload));
+  setWeather(await invoke('weather_snapshot'));
+  await listen('weather', (e) => setWeather(e.payload));
 
   tick();
 }
@@ -206,6 +212,25 @@ export function calUntil(ms) {
 }
 
 export const calSameDay = sameDay;
+
+// Weather (see src-tauri/src/weather.rs): null while off or no city is set.
+// `rainUntil`: the "rain soon" notice shows in the pill until then (ms).
+export const weather = $state({ data: null, rainUntil: 0 });
+const RAIN_NOTICE_MS = 120_000;
+let rainSeen = null;
+
+/** New forecast from the core; a rain start not announced yet shows for 2 min. */
+export function setWeather(data, now = Date.now()) {
+  weather.data = data;
+  const at = data?.rain?.at ?? null;
+  if (at && at !== rainSeen && settings.weather_rain) weather.rainUntil = now + RAIN_NOTICE_MS;
+  if (!at) weather.rainUntil = 0;
+  rainSeen = at;
+}
+
+export const weatherCmd = {
+  search: (query) => invoke('weather_search', { query }),
+};
 
 export const mediaCmd = (cmd) => invoke('media_control', { cmd });
 

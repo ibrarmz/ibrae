@@ -3,9 +3,10 @@
 
 /**
  * Activities for the pill, highest priority first (max two). A meeting about
- * to start takes the whole pill; a volume/brightness notice too.
+ * to start takes the whole pill; a volume/brightness notice too. "Rain soon"
+ * comes last.
  */
-export function pillActs({ asking, cal, focusRunning, claudeStatus, playing, doneFresh, agentsActive, osdOn }) {
+export function pillActs({ asking, cal, focusRunning, claudeStatus, playing, doneFresh, agentsActive, osdOn, rainOn }) {
   if (osdOn) return ['osd'];
   const list = [
     asking && 'claude-wait',
@@ -16,6 +17,8 @@ export function pillActs({ asking, cal, focusRunning, claudeStatus, playing, don
     playing && 'music',
     cal?.kind === 'now' && 'cal-now',
     !asking && (doneFresh || (claudeStatus === 'done' && agentsActive > 0)) && 'claude-done',
+    // Least important: never takes the pill from anything else.
+    rainOn && 'rain',
   ].filter(Boolean);
   return list[0] === 'cal-alert' ? ['cal-alert'] : list.filter((a) => a !== 'cal-alert').slice(0, 2);
 }

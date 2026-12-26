@@ -52,6 +52,14 @@ pub struct Settings {
     pub osd_output: bool,
     /// How long that notice stays, in ms.
     pub osd_ms: u32,
+    /// Show the weather (Open-Meteo) in Inicio. Off: no network.
+    pub weather: bool,
+    /// The city picked in Ajustes; None = not set yet (no network either).
+    pub weather_place: Option<crate::weather::Place>,
+    /// "c" | "f"
+    pub weather_units: String,
+    /// Say in the pill when rain is about to start.
+    pub weather_rain: bool,
     /// Which sections this file already knows about. A section added in a later
     /// version is switched on once (files without the field are 0).
     #[serde(default)]
@@ -87,6 +95,10 @@ impl Default for Settings {
             osd_brightness: true,
             osd_output: true,
             osd_ms: 1500,
+            weather: false,
+            weather_place: None,
+            weather_units: "c".into(),
+            weather_rain: true,
             tabs_v: TABS_V,
         }
     }
@@ -114,6 +126,14 @@ impl Settings {
         self.tabs.retain(|t| TABS.contains(&t.as_str()));
         self.tabs.dedup();
         self.cal_notify_mins = self.cal_notify_mins.min(120);
+        if self.weather_units != "f" {
+            self.weather_units = "c".into();
+        }
+        if let Some(p) = &self.weather_place {
+            if p.name.trim().is_empty() || !(-90.0..=90.0).contains(&p.lat) || !(-180.0..=180.0).contains(&p.lon) {
+                self.weather_place = None;
+            }
+        }
         self.calendars.retain(|c| !c.id.is_empty() && c.url.starts_with("https://"));
         self
     }
@@ -203,6 +223,11 @@ pub fn update(app: &AppHandle, patch: Value) -> Result<Settings, String> {
         }
         if before.calendars != after.calendars {
             crate::calendar::refresh_now(app);
+        }
+        if (before.weather, &before.weather_place, &before.weather_units)
+            != (after.weather, &after.weather_place, &after.weather_units)
+        {
+            crate::weather::refresh_now(app);
         }
         if after.hd_art && !before.hd_art {
             crate::media::upgrade_current(app);

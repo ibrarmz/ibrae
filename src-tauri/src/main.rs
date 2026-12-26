@@ -15,6 +15,7 @@ mod notes;
 mod settings;
 mod sys;
 mod update;
+mod weather;
 #[cfg(target_os = "linux")]
 mod webkit;
 
@@ -118,6 +119,7 @@ fn main() {
         .manage(calendar::CalState::default())
         .manage(update::UpdateState::default())
         .manage(audio::AudioState::default())
+        .manage(weather::WeatherState::default())
         .invoke_handler(tauri::generate_handler![
             settings::settings_get,
             settings::settings_set,
@@ -154,6 +156,8 @@ fn main() {
             audio::audio_snapshot,
             audio::audio_set,
             audio::audio_output,
+            weather::weather_snapshot,
+            weather::weather_search,
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());
@@ -180,6 +184,7 @@ fn main() {
                 calendar::start(app.handle().clone());
                 update::start(app.handle().clone());
                 audio::start(app.handle().clone());
+                weather::start(app.handle().clone());
             }
 
             // Dev aid: ISLAND_PEEK=home,music,focus opens each panel in turn (for screenshots).

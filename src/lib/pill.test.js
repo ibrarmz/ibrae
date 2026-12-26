@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { osdWidth, pillActs, pillWidth, waitInfo } from './pill.js';
 
-const idle = { asking: false, cal: null, focusRunning: false, claudeStatus: undefined, playing: false, doneFresh: false, agentsActive: 0, osdOn: false };
+const idle = { asking: false, cal: null, focusRunning: false, claudeStatus: undefined, playing: false, doneFresh: false, agentsActive: 0, osdOn: false, rainOn: false };
 const acts = (patch) => pillActs({ ...idle, ...patch });
 
 describe('pillActs', () => {
@@ -20,6 +20,14 @@ describe('pillActs', () => {
 
   it('a permission prompt beats the meeting card', () => {
     expect(acts({ asking: true, cal: { kind: 'alert' }, playing: true })).toEqual(['claude-wait', 'music']);
+  });
+
+  it('rain soon comes last and never takes the pill', () => {
+    expect(acts({ rainOn: true })).toEqual(['rain']);
+    expect(acts({ rainOn: true, playing: true })).toEqual(['music', 'rain']);
+    expect(acts({ rainOn: true, focusRunning: true, playing: true })).toEqual(['focus', 'music']);
+    expect(acts({ rainOn: true, cal: { kind: 'alert' } })).toEqual(['cal-alert']);
+    expect(acts({ rainOn: true, osdOn: true })).toEqual(['osd']);
   });
 
   it('gives the whole pill to a volume / brightness notice', () => {

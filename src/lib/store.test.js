@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { calDay, calendar, calPill, calUntil, claude, claudeElapsed, clock, fmt, focus, focusRemaining, media, mediaPosition, settings } from './store.svelte.js';
+import { calDay, calendar, calPill, calUntil, claude, claudeElapsed, clock, fmt, focus, focusRemaining, media, mediaPosition, settings, setWeather, weather } from './store.svelte.js';
 
 const MIN = 60_000;
 const NOW = new Date(2026, 10, 19, 10, 0).getTime(); // jue 19 nov 2026, 10:00
@@ -137,5 +137,29 @@ describe('time-based helpers', () => {
     expect(claudeElapsed()).toBe(60);
     claude.session = null;
     expect(claudeElapsed()).toBe(0);
+  });
+});
+
+describe('setWeather', () => {
+  const w = (rain) => ({ place: 'Monterrey', temp: 18, rain });
+
+  it('announces a new rain start once, for 2 minutes', () => {
+    settings.weather_rain = true;
+    setWeather(w(null), NOW);
+    expect(weather.rainUntil).toBe(0);
+    setWeather(w({ at: NOW + 25 * MIN, prob: 80 }), NOW);
+    expect(weather.rainUntil).toBe(NOW + 2 * MIN);
+    // The next forecast with the same start doesn't show it again.
+    setWeather(w({ at: NOW + 25 * MIN, prob: 85 }), NOW + 15 * MIN);
+    expect(weather.rainUntil).toBe(NOW + 2 * MIN);
+    setWeather(w(null), NOW + 30 * MIN);
+    expect(weather.rainUntil).toBe(0);
+  });
+
+  it('stays quiet when the rain notice is off', () => {
+    settings.weather_rain = false;
+    setWeather(w({ at: NOW + 40 * MIN, prob: 90 }), NOW);
+    expect(weather.rainUntil).toBe(0);
+    settings.weather_rain = true;
   });
 });

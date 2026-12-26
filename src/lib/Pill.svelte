@@ -1,8 +1,9 @@
 <script>
-  import { media, claude, claudeElapsed, focusRemaining, fmt, activeAgents, waitingAgent, calPill, calUntil, clock, audio, osd } from './store.svelte.js';
+  import { media, claude, claudeElapsed, focusRemaining, fmt, activeAgents, waitingAgent, calPill, calUntil, clock, audio, osd, weather } from './store.svelte.js';
   import { icon } from './icons.js';
   import Cover from './Cover.svelte';
   import { waitInfo } from './pill.js';
+  import { rainUntil } from './weather.js';
 
   // Highest priority first. One activity: full layout. Two: compact, the top one on the right.
   let { acts } = $props();
@@ -22,6 +23,7 @@
   const osdView = $derived(osd.kind === 'mute' && !audio.muted ? 'volume' : osd.kind);
   const outIcon = (name) => (/aud[ií]fono|headphone|headset|buds|airpods/i.test(name) ? 'headphones' : /hdmi|displayport|monitor|tv/i.test(name) ? 'monitor' : 'speaker');
   const mins = (ms) => Math.max(1, Math.ceil(ms / 60_000));
+  const rain = $derived(weather.data?.rain);
 </script>
 
 {#snippet eq()}
@@ -42,6 +44,8 @@
     {:else}<span class="row clay">{@html icon('check', 15, 2.2)}<span class="tag">LISTO</span></span>{/if}
   {:else if kind === 'cal-next' && cal}
     <span class="row violet">{@html icon('cal', 15, 2)}<span class="num fg">{mins(cal.ev.start - clock.now)}m</span></span>
+  {:else if kind === 'rain' && rain}
+    <span class="row sky">{@html icon('rain', 16, 2)}<span class="num fg">{rain.at > clock.now ? `${mins(rain.at - clock.now)}m` : 'YA'}</span></span>
   {:else if kind === 'cal-now' && cal}
     <span class="row"><span class="cdot" style="background:{cal.ev.color}"></span><span class="num fg">{mins(cal.ev.end - clock.now)}m</span></span>
   {/if}
@@ -117,6 +121,9 @@
       <span class="num big dim nowrap">quedan {mins(cal.ev.end - clock.now)} min</span>
       <i class="cbar" style="width:{Math.min(100, ((clock.now - cal.ev.start) / (cal.ev.end - cal.ev.start)) * 100)}%"></i>
     {/if}
+  {:else if acts[0] === 'rain' && rain}
+    <span class="row sky pad">{@html icon('rain', 16, 2)}<span class="tag">LLUVIA</span></span>
+    <span class="song nowrap">{rainUntil(rain.at, clock.now)} · {rain.prob}%</span>
   {:else if acts[0] === 'claude-done'}
     {#if failed}
       <span class="row pad"><span class="tag orange">{claude.session.label === 'LÍMITE' ? 'LÍMITE DE USO' : claude.session.label}</span></span>
@@ -176,6 +183,7 @@
   .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .pad { padding-left: 6px; }
   .violet { color: var(--violet); }
+  .sky { color: #7dd3fc; }
   .clay { color: #e8916f; }
   .orange { color: #ffb585; }
   .fg { color: var(--fg); font-size: 13px; }

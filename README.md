@@ -22,6 +22,7 @@ Una isla dinámica para **Windows y Linux** que vive arriba de tu pantalla: lo q
 - **Claude Code** en vivo: qué fase lleva (leer, editar, probar), el diff que está escribiendo, sus subagentes, y se asoma cuando termina. Cuando **pide permiso**, contestas desde la isla: **Permitir**, **Siempre** o **Denegar**, sin volver a la terminal.
 - **Volumen y brillo** estilo Mac: al subir o bajar el volumen, silenciar, cambiar el brillo o conectar audífonos, la píldora lo muestra. En Sistema → *Sonido y pantalla* hay barras de volumen y brillo y cambias la salida de audio con un clic. En Linux funciona con PipeWire o PulseAudio (`pactl`), y el brillo solo con la pantalla de una laptop.
 - **Calendario** de Google, Outlook o iCloud (link iCal, sin iniciar sesión): tu agenda del día, «Daily en 12 min» en la píldora, aviso un minuto antes y botón **Unirse** a Meet, Zoom o Teams.
+- **Clima** en Inicio (Open-Meteo, sin cuenta): temperatura, cielo, máxima y mínima, y un aviso en la píldora si va a llover en la próxima media hora. Apagado por defecto.
 - **Focus** (pomodoro), **notas rápidas** y **sistema** (CPU, memoria, disco, batería).
 - **Varios monitores:** en la pantalla que elijas, o siguiendo al cursor de un monitor a otro.
 - **No estorba:** sin actividad es una línea de 64 px; si el cursor solo pasa, se vuelve transparente y los clics atraviesan; se esconde con ventanas maximizadas.
@@ -105,6 +106,7 @@ Para regrabar el GIF de arriba con datos de ejemplo (sin tu música, calendario 
 - **Claude Code:** conectar / desconectar, si la isla se abre cuando pide permiso y si puedes contestar permisos desde la isla
 - **Música:** carátulas en HD desde el catálogo de iTunes (apagado por defecto)
 - **Calendario:** conectar calendarios por link iCal y cuándo avisar
+- **Clima:** encenderlo, tu ciudad, °C o °F y el aviso de lluvia (apagado por defecto)
 - **Actualizaciones:** versión, buscar e instalar, y buscar automáticamente
 
 ### Conectar un calendario
@@ -142,6 +144,7 @@ Nada sale de tu PC hacia un servidor del proyecto: no hay servidor. Las únicas 
 | Buscar actualizaciones | `github.com` (el `latest.json` del último release) | Al arrancar y cada 12 h; se apaga en Ajustes |
 | Calendarios | El link iCal que tú agregaste | Cada 5 min, solo si agregaste alguno |
 | Carátulas en HD | `itunes.apple.com` (artista y título de la canción) | Solo si lo activas en Ajustes |
+| Clima | `open-meteo.com` (el nombre que buscas y las coordenadas de la ciudad que eliges) | Cada 15 min, solo si lo activas y eliges ciudad |
 
 Los hooks de Claude Code usan un canal local (named pipe / socket Unix), nunca la red.
 

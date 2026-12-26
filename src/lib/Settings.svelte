@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
-  import { settings, setSettings, claude, claudeCmd, calendar, calCmd, clock, update, updateCmd, audio } from './store.svelte.js';
+  import { settings, setSettings, claude, claudeCmd, calendar, calCmd, clock, update, updateCmd, audio, weather, weatherCmd } from './store.svelte.js';
   import { icon } from './icons.js';
   import CalConnect from './CalConnect.svelte';
 
@@ -88,6 +88,23 @@
     if (!ms) return 'sin datos';
     const m = Math.floor((clock.now - ms) / 60_000);
     return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h`;
+  }
+
+  // Clima: type a city, pick one of Open-Meteo's matches.
+  let wxQuery = $state('');
+  let wxResults = $state(null);
+  let wxChanging = $state(false);
+  const wxSearching = $derived(busy === 'wx-search');
+  const showWxSearch = $derived(!settings.weather_place || wxChanging);
+  function searchWx(e) {
+    e.preventDefault();
+    run('wx-search', async () => (wxResults = await weatherCmd.search(wxQuery)));
+  }
+  function pickWx(place) {
+    wxResults = null;
+    wxQuery = '';
+    wxChanging = false;
+    set({ weather_place: place });
   }
 
   function toggleSection(id) {
@@ -268,6 +285,55 @@
     </section>
 
     <section>
+      <h3 class="label">CLIMA</h3>
+      <div class="row">
+        <span>Mostrar el clima en Inicio</span>
+        {@render toggle(settings.weather, 'Mostrar el clima en Inicio', () => set({ weather: !settings.weather }))}
+      </div>
+      {#if settings.weather}
+        {#if settings.weather_place && !wxChanging}
+          <div class="row">
+            <span title={settings.weather_place.region}>{settings.weather_place.name}<span class="dim"> · {settings.weather_place.region}</span></span>
+            <button class="btn" onclick={() => (wxChanging = true)}>Cambiar</button>
+          </div>
+        {/if}
+        {#if showWxSearch}
+          <form class="wx-search" onsubmit={searchWx}>
+            <input type="search" aria-label="Ciudad" placeholder="Tu ciudad, p. ej. Monterrey" bind:value={wxQuery} spellcheck="false" autocomplete="off" />
+            <button class="btn" type="submit" disabled={wxSearching || wxQuery.trim().length < 2}>{wxSearching ? 'Buscando…' : 'Buscar'}</button>
+            {#if wxChanging}<button class="btn" type="button" onclick={() => ((wxChanging = false), (wxResults = null))}>Cancelar</button>{/if}
+          </form>
+          {#if wxResults}
+            <div class="options" role="group" aria-label="Ciudades encontradas" use:reveal>
+              {#each wxResults as p (`${p.lat},${p.lon}`)}
+                <button onclick={() => pickWx(p)}>
+                  <span class="opt">{p.name}{#if p.region}<span class="dim"> · {p.region}</span>{/if}</span>
+                  <span class="sub">{p.lat.toFixed(2)}, {p.lon.toFixed(2)}</span>
+                </button>
+              {:else}
+                <p class="hint pad">No encontré esa ciudad. Prueba con otro nombre.</p>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+        <div class="row">
+          <span>Unidades</span>
+          <span class="seg" role="group" aria-label="Unidades de temperatura">
+            {#each [['c', '°C'], ['f', '°F']] as [id, label]}
+              <button class:on={settings.weather_units === id} aria-pressed={settings.weather_units === id} onclick={() => set({ weather_units: id })}>{label}</button>
+            {/each}
+          </span>
+        </div>
+        <div class="row">
+          <span>Avisar si va a llover pronto</span>
+          {@render toggle(settings.weather_rain, 'Avisar en la píldora si va a llover pronto', () => set({ weather_rain: !settings.weather_rain }))}
+        </div>
+        {#if weather.data?.error}<p class="err">{weather.data.error}</p>{/if}
+      {/if}
+      <p class="hint">Datos de Open-Meteo. Solo se envían las coordenadas de la ciudad, cada 15 min.</p>
+    </section>
+
+    <section>
       <h3 class="label">SECCIONES DEL DOCK</h3>
       <div class="chips">
         {#each SECTIONS as s}
@@ -442,5 +508,10 @@
   .heart { color: #f07ab8; }
   .brand .mark { font-family: var(--sans); font-size: 15px; font-weight: 700; letter-spacing: 0.18em; color: var(--fg); }
   .brand .sig { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.16em; color: var(--faint); }
+  .wx-search { display: flex; gap: 6px; margin: 2px 0 4px; }
+  .wx-search input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06); color: var(--fg); font: inherit; font-size: 12.5px; }
+  .wx-search input::placeholder { color: var(--faint); }
+  .wx-search input:focus { outline: none; border-color: rgba(255, 255, 255, 0.4); }
+  .hint.pad { padding: 6px 8px; }
   .hint { margin: 0 0 2px; font-size: 11.5px; line-height: 1.45; color: var(--dim); }
 </style>

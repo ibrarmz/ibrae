@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { init, media, focus, claude, clock, fmt, setClockSeconds, settings, activeAgents, waitingAgent, calPill, calCmd, update, audio, osd, sys } from './lib/store.svelte.js';
+  import { init, media, focus, claude, clock, fmt, setClockSeconds, settings, activeAgents, waitingAgent, calPill, calCmd, update, audio, osd, sys, weather } from './lib/store.svelte.js';
   import { icon } from './lib/icons.js';
   import Pill from './lib/Pill.svelte';
   import { pillActs, pillWidth, waitInfo } from './lib/pill.js';
@@ -93,10 +93,21 @@
     }
   });
 
+  // "Rain soon": in the pill for a couple of minutes after the forecast says so.
+  let rainOn = $state(false);
+  $effect(() => {
+    const left = settings.weather && settings.weather_rain ? weather.rainUntil - Date.now() : 0;
+    rainOn = left > 0;
+    if (left > 0) {
+      const t = setTimeout(() => (rainOn = false), left);
+      return () => clearTimeout(t);
+    }
+  });
+
   // What the collapsed pill shows, highest priority first (max two). A meeting
   // about to start takes the whole pill (it grows into a card with "Unirse").
   const acts = $derived(
-    pillActs({ asking, cal, focusRunning: focus.running, claudeStatus: cStatus, playing, doneFresh, agentsActive: activeAgents().length, osdOn }),
+    pillActs({ asking, cal, focusRunning: focus.running, claudeStatus: cStatus, playing, doneFresh, agentsActive: activeAgents().length, osdOn, rainOn }),
   );
   const alert = $derived(!open && acts[0] === 'cal-alert');
   const line = $derived(!open && acts.length === 0);
@@ -155,13 +166,14 @@
     }
     const key = open
       ? tab
-      : ({ 'claude-wait': 'wait', 'claude-work': 'claude', 'claude-done': 'claude', focus: 'focus', music: 'music', 'cal-alert': 'cal', 'cal-next': 'cal', 'cal-now': 'cal' }[acts[0]] ?? 'idle');
+      : ({ 'claude-wait': 'wait', 'claude-work': 'claude', 'claude-done': 'claude', focus: 'focus', music: 'music', 'cal-alert': 'cal', 'cal-next': 'cal', 'cal-now': 'cal', rain: 'rain' }[acts[0]] ?? 'idle');
     if (key === 'wait') return ORANGE;
     if (key === 'claude') return asking ? ORANGE : CLAY;
     if (key === 'focus') return VIOLET;
     if (key === 'notes') return [234, 179, 8];
     if (key === 'sys') return [16, 185, 129];
     if (key === 'cal') return [96, 140, 255];
+    if (key === 'rain') return [125, 211, 252];
     if ((key === 'music' || key === 'home') && media.track.active && media.art.color) return media.art.color;
     return NEUTRAL;
   });
@@ -198,6 +210,9 @@
       } else if (!open && claude.perms.length) {
         // Where Permitir / Denegar are.
         tab = 'claude';
+      } else if (!open && acts[0] === 'rain') {
+        // Where the weather is.
+        tab = 'home';
       }
       open = true;
     } else if (state === 'away' && open && !editing) {
