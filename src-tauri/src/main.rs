@@ -141,6 +141,7 @@ fn main() {
             settings::settings_get,
             settings::settings_set,
             settings::autostart,
+            settings::app_quit,
             claude::claude_snapshot,
             claude::claude_hooks,
             claude::permission::claude_permissions,

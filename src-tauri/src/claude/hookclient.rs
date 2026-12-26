@@ -195,18 +195,31 @@ fn request(msg: &[u8]) -> Option<String> {
     read_all(&mut s)
 }
 
+/// Where the island listens. XDG_RUNTIME_DIR is private to the user. Without
+/// it (su, some ssh sessions): ~/.cache, which other users can't write to.
+/// Only without HOME either: a 0700 folder of our own in /tmp, which the
+/// island checks before using (`ipc::serve`); a bare /tmp path could be taken
+/// first by another user, who would then read Claude's events and answer its
+/// permission prompts.
 #[cfg(unix)]
 pub fn socket_path() -> std::path::PathBuf {
     use std::path::PathBuf;
-    match std::env::var_os("XDG_RUNTIME_DIR") {
-        Some(dir) => PathBuf::from(dir).join("dynamic-island.sock"),
-        None => {
-            extern "C" {
-                fn getuid() -> u32;
-            }
-            PathBuf::from(format!("/tmp/dynamic-island-{}.sock", unsafe { getuid() }))
-        }
+    const NAME: &str = "dynamic-island.sock";
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(dir).join(NAME);
     }
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        return PathBuf::from(home).join(".cache").join(NAME);
+    }
+    PathBuf::from(format!("/tmp/dynamic-island-{}", uid())).join(NAME)
+}
+
+#[cfg(unix)]
+pub fn uid() -> u32 {
+    extern "C" {
+        fn getuid() -> u32;
+    }
+    unsafe { getuid() }
 }
 
 #[cfg(unix)]

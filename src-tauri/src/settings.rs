@@ -242,6 +242,13 @@ pub fn settings_get(state: State<SettingsState>) -> Settings {
     state.current.lock().unwrap().clone()
 }
 
+/// "Salir" in Ajustes: GNOME shows no tray icon without an extension, and the
+/// tray's "Salir" is the only other way out.
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 pub fn settings_set(app: AppHandle, patch: Value) -> Result<Settings, String> {
     update(&app, patch)

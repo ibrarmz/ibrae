@@ -108,6 +108,7 @@ Para regrabar el GIF de arriba con datos de ejemplo (sin tu música, calendario 
 - **Calendario:** conectar calendarios por link iCal y cuándo avisar
 - **Clima:** encenderlo, tu ciudad, °C o °F y el aviso de lluvia (apagado por defecto)
 - **Actualizaciones:** versión, buscar e instalar, y buscar automáticamente
+- **Salir:** cierra la isla (en GNOME, sin la extensión AppIndicator, no hay ícono en la bandeja)
 
 ### Conectar un calendario
 

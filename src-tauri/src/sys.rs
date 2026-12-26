@@ -104,16 +104,87 @@ fn battery() -> Option<Battery> {
 
 #[cfg(target_os = "linux")]
 fn battery() -> Option<Battery> {
-    for entry in std::fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
-        let p = entry.path();
-        let read = |f: &str| std::fs::read_to_string(p.join(f)).map(|s| s.trim().to_string()).unwrap_or_default();
-        if read("type") == "Battery" {
-            let percent = read("capacity").parse().ok()?;
-            let status = read("status");
-            return Some(Battery { percent, charging: status == "Charging" || status == "Full" });
-        }
+    let supplies: Vec<Supply> = std::fs::read_dir("/sys/class/power_supply")
+        .ok()?
+        .flatten()
+        .map(|entry| {
+            let p = entry.path();
+            let read = |f: &str| std::fs::read_to_string(p.join(f)).map(|s| s.trim().to_string()).unwrap_or_default();
+            Supply {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                kind: read("type"),
+                scope: read("scope"),
+                capacity: read("capacity").parse().ok(),
+                status: read("status"),
+            }
+        })
+        .collect();
+    system_battery(&supplies)
+}
+
+/// One entry of /sys/class/power_supply.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+struct Supply {
+    name: String,
+    kind: String,
+    scope: String,
+    capacity: Option<u8>,
+    status: String,
+}
+
+/// The computer's own battery. Wireless mice, keyboards, headsets and game
+/// controllers show up there too (scope "Device", or hid/hidpp/controller names
+/// on older kernels) and must not pass for it. Two internal batteries (some
+/// ThinkPads): their average.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn system_battery(supplies: &[Supply]) -> Option<Battery> {
+    let peripheral = |s: &Supply| {
+        let n = s.name.to_ascii_lowercase();
+        s.scope.eq_ignore_ascii_case("device")
+            || n.starts_with("hid")
+            || ["controller", "wacom", "mouse", "keyboard", "headset"].iter().any(|k| n.contains(k))
+    };
+    let own: Vec<&Supply> = supplies.iter().filter(|s| s.kind == "Battery" && !peripheral(s) && s.capacity.is_some()).collect();
+    if own.is_empty() {
+        return None;
     }
-    None
+    let percent = own.iter().map(|s| s.capacity.unwrap_or(0) as u32).sum::<u32>() / own.len() as u32;
+    let charging = own.iter().any(|s| s.status == "Charging" || s.status == "Full");
+    Some(Battery { percent: percent.min(100) as u8, charging })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn supply(name: &str, kind: &str, scope: &str, capacity: u8, status: &str) -> Supply {
+        Supply { name: name.into(), kind: kind.into(), scope: scope.into(), capacity: Some(capacity), status: status.into() }
+    }
+
+    #[test]
+    fn a_wireless_mouse_is_not_the_computers_battery() {
+        let desktop = [supply("hidpp_battery_0", "Battery", "Device", 40, "Discharging"), supply("AC", "Mains", "", 0, "")];
+        assert!(system_battery(&desktop).is_none());
+        let older_kernel = [supply("hid-00:1f:20:aa:bb:cc-battery", "Battery", "", 70, "Discharging")];
+        assert!(system_battery(&older_kernel).is_none());
+    }
+
+    #[test]
+    fn a_laptop_battery_wins_over_peripherals() {
+        let laptop = [
+            supply("ps-controller-battery-00:11:22", "Battery", "Device", 15, "Discharging"),
+            supply("BAT0", "Battery", "", 82, "Charging"),
+        ];
+        let b = system_battery(&laptop).unwrap();
+        assert_eq!((b.percent, b.charging), (82, true));
+    }
+
+    #[test]
+    fn two_internal_batteries_average() {
+        let thinkpad = [supply("BAT0", "Battery", "System", 90, "Discharging"), supply("BAT1", "Battery", "System", 50, "Discharging")];
+        let b = system_battery(&thinkpad).unwrap();
+        assert_eq!((b.percent, b.charging), (70, false));
+    }
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]

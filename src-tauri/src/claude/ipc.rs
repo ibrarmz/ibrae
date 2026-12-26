@@ -160,8 +160,27 @@ mod platform {
         }
     }
 
+    /// The socket's folder exists and only we can write to it. XDG_RUNTIME_DIR
+    /// and ~/.cache are the user's own; the /tmp fallback is created 0700 and
+    /// refused if someone else made it first or opened it up.
+    fn private_parent(sock: &std::path::Path) -> bool {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+        let Some(dir) = sock.parent() else { return false };
+        if !dir.starts_with("/tmp") {
+            return dir.is_dir() || std::fs::create_dir_all(dir).is_ok();
+        }
+        let _ = std::fs::DirBuilder::new().mode(0o700).create(dir);
+        std::fs::symlink_metadata(dir).is_ok_and(|m| {
+            m.is_dir() && m.uid() == super::super::hookclient::uid() && m.mode() & 0o077 == 0
+        })
+    }
+
     pub fn serve(on_message: impl Fn(Vec<u8>, Conn) + Send + 'static) -> bool {
         let p = super::super::hookclient::socket_path();
+        if !private_parent(&p) {
+            eprintln!("ipc: la carpeta de {} no es privada; sin canal para Claude Code", p.display());
+            return false;
+        }
         if UnixStream::connect(&p).is_ok() {
             return false; // another island is alive
         }

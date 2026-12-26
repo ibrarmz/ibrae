@@ -141,6 +141,8 @@ pub fn start(app: AppHandle) {
 pub fn pretty_app(id: &str) -> String {
     let l = id.to_lowercase();
     for (needle, name) in [
+        // KDE's mirror of a browser tab's media.
+        ("plasma-browser-integration", "Navegador"),
         ("spotify", "Spotify"),
         ("msedge", "Edge"),
         ("chromium", "Chromium"),

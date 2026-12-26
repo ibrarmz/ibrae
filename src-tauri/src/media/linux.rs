@@ -1,6 +1,7 @@
 //! Linux backend: MPRIS over the D-Bus session bus (Spotify, Firefox,
 //! Chromium, Rhythmbox, VLC, mpv…). Event driven: wakes on PropertiesChanged
-//! from any player, plus a slow 5 s resync (MPRIS never signals Position).
+//! or Seeked from any player, plus a slow 5 s resync (MPRIS never signals
+//! Position while playing normally).
 
 use super::{pretty_app, process_art, Art, MediaState, Msg, Track};
 use std::{
@@ -46,6 +47,13 @@ fn watch(conn: Connection, tx: Sender<Msg>) {
             .and_then(|b| b.member("PropertiesChanged"))
             .and_then(|b| b.path(PATH))
             .map(|b| b.build()),
+        // A seek changes the position without PropertiesChanged.
+        MatchRule::builder()
+            .msg_type(MessageType::Signal)
+            .interface(PLAYER)
+            .and_then(|b| b.member("Seeked"))
+            .and_then(|b| b.path(PATH))
+            .map(|b| b.build()),
         MatchRule::builder()
             .msg_type(MessageType::Signal)
             .interface("org.freedesktop.DBus")
@@ -74,7 +82,7 @@ fn player<'a>(conn: &'a Connection, name: &'a str) -> zbus::Result<Proxy<'a>> {
         .build()
 }
 
-/// The player to show: the first one playing, else the first paused, else any.
+/// The player to show (see `choose`).
 fn pick(conn: &Connection) -> Option<String> {
     let names: Vec<String> = DBusProxy::new(conn)
         .ok()?
@@ -90,12 +98,27 @@ fn pick(conn: &Connection) -> Option<String> {
             .unwrap_or_default()
     };
     let statuses: Vec<(String, String)> = names.into_iter().map(|n| { let s = status(&n); (n, s) }).collect();
-    statuses
-        .iter()
-        .find(|(_, s)| s == "Playing")
-        .or_else(|| statuses.iter().find(|(_, s)| s == "Paused"))
-        .or_else(|| statuses.first())
-        .map(|(n, _)| n.clone())
+    choose(&statuses)
+}
+
+/// Players that repeat another one: playerctld forwards whichever player is
+/// active, and KDE's Plasma Browser Integration mirrors the browser's own.
+const RELAY: &str = "org.mpris.MediaPlayer2.playerctld";
+const BROWSER_MIRROR: &str = "org.mpris.MediaPlayer2.plasma-browser-integration";
+
+/// Playing first, then paused, then any; at the same status the browser's own
+/// player beats KDE's mirror of it. Same order every time, so two players
+/// playing at once don't take turns in the pill.
+fn choose(statuses: &[(String, String)]) -> Option<String> {
+    let rank = |(name, status): &(String, String)| {
+        let by_status = match status.as_str() {
+            "Playing" => 0,
+            "Paused" => 1,
+            _ => 2,
+        };
+        (by_status, name.starts_with(BROWSER_MIRROR), name.clone())
+    };
+    statuses.iter().filter(|(n, _)| !n.starts_with(RELAY)).min_by_key(|e| rank(e)).map(|(n, _)| n.clone())
 }
 
 fn text(meta: &HashMap<String, OwnedValue>, key: &str) -> String {
@@ -232,5 +255,37 @@ fn run(app: &AppHandle, tx: Sender<Msg>, rx: Receiver<Msg>) -> zbus::Result<()> 
         while let Ok(m) = rx.try_recv() {
             handle(m);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::choose;
+
+    fn list(items: &[(&str, &str)]) -> Vec<(String, String)> {
+        items.iter().map(|(n, s)| (format!("org.mpris.MediaPlayer2.{n}"), s.to_string())).collect()
+    }
+
+    #[test]
+    fn the_browser_beats_kdes_mirror_of_it() {
+        let l = list(&[("plasma-browser-integration", "Playing"), ("firefox.instance_1_42", "Playing")]);
+        assert_eq!(choose(&l).unwrap(), "org.mpris.MediaPlayer2.firefox.instance_1_42");
+        // The mirror alone (a browser without its own MPRIS) still counts.
+        let l = list(&[("plasma-browser-integration", "Playing"), ("vlc", "Paused")]);
+        assert_eq!(choose(&l).unwrap(), "org.mpris.MediaPlayer2.plasma-browser-integration");
+    }
+
+    #[test]
+    fn playerctld_is_skipped_and_playing_wins() {
+        let l = list(&[("playerctld", "Playing"), ("spotify", "Paused"), ("mpv", "Playing")]);
+        assert_eq!(choose(&l).unwrap(), "org.mpris.MediaPlayer2.mpv");
+        assert_eq!(choose(&list(&[("playerctld", "Playing")])), None);
+    }
+
+    #[test]
+    fn same_answer_whatever_the_bus_order() {
+        let a = list(&[("spotify", "Playing"), ("chromium.instance7", "Playing")]);
+        let b = list(&[("chromium.instance7", "Playing"), ("spotify", "Playing")]);
+        assert_eq!(choose(&a), choose(&b));
     }
 }
