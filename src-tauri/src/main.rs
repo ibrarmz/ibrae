@@ -63,8 +63,22 @@ fn main() {
     // Where the compositor has layer-shell (KDE, Hyprland, Sway…) the island is
     // a layer surface (layer.rs); elsewhere (GNOME) it runs through XWayland.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() && !layer::choose() {
-        std::env::set_var("GDK_BACKEND", "x11");
+    {
+        // A GDK_BACKEND=x11 we set ourselves is inherited by the copy that
+        // restarts after an update (and was set by every version before
+        // layer-shell): decide again instead of keeping XWayland for good.
+        if layer::inherited_x11(
+            std::env::var("GDK_BACKEND").ok().as_deref(),
+            std::env::var_os(layer::OWN_BACKEND).is_some(),
+            std::env::var_os("ISLAND_RESTART").is_some(),
+        ) {
+            std::env::remove_var("GDK_BACKEND");
+        }
+        std::env::remove_var(layer::OWN_BACKEND);
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() && !layer::choose() {
+            std::env::set_var("GDK_BACKEND", "x11");
+            std::env::set_var(layer::OWN_BACKEND, "1");
+        }
     }
     #[cfg(target_os = "linux")]
     webkit::tune_env();

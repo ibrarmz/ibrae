@@ -54,6 +54,16 @@ pub fn choose() -> bool {
     on
 }
 
+/// Marks a GDK_BACKEND=x11 set by the island itself (not by the user).
+pub const OWN_BACKEND: &str = "ISLAND_OWN_GDK_BACKEND";
+
+/// GDK_BACKEND=x11 came from a previous island, not from the user: set by us
+/// (marker), or inherited by the copy restarting after an update (older
+/// versions set it without a marker). To force XWayland use ISLAND_BACKEND=x11.
+pub fn inherited_x11(gdk_backend: Option<&str>, marked: bool, restarted: bool) -> bool {
+    gdk_backend == Some("x11") && (marked || restarted)
+}
+
 type WinFn = unsafe extern "C" fn(*mut c_void);
 type WinIntFn = unsafe extern "C" fn(*mut c_void, c_int);
 type WinInt2Fn = unsafe extern "C" fn(*mut c_void, c_int, c_int);
@@ -147,4 +157,21 @@ fn gdk_monitor_at(gw: &gtk::ApplicationWindow, (x, y): (i32, i32)) -> Option<gtk
         let g = m.geometry();
         (g.x() - x).abs() <= 1 && (g.y() - y).abs() <= 1
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inherited_x11;
+
+    #[test]
+    fn only_our_own_x11_is_dropped() {
+        // Restart after updating from a version that always set it.
+        assert!(inherited_x11(Some("x11"), false, true));
+        // Set by this version (marker).
+        assert!(inherited_x11(Some("x11"), true, false));
+        // The user's own choice stays.
+        assert!(!inherited_x11(Some("x11"), false, false));
+        assert!(!inherited_x11(Some("wayland"), true, true));
+        assert!(!inherited_x11(None, true, true));
+    }
 }
