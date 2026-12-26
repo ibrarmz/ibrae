@@ -91,6 +91,14 @@ pub fn init(win: &WebviewWindow) -> bool {
             return false;
         };
         let w = raw(&gw);
+        {
+            use gtk::prelude::*;
+            // A layer surface takes the window's size *request*, not its default
+            // size: without one the webview gets no first frame and nothing shows.
+            gw.set_size_request(crate::hit::WIN_W as i32, crate::hit::WIN_H as i32);
+            // tao gives undecorated Wayland windows a CSD titlebar; a layer surface has none.
+            gw.set_titlebar(None::<&gtk::Widget>);
+        }
         init(w);
         if let Ok(ns) = lib.get::<WinStrFn>(b"gtk_layer_set_namespace\0") {
             ns(w, c"ibrae".as_ptr());

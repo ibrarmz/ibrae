@@ -36,7 +36,7 @@ use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 /// Must match WIN_W in src/App.svelte.
 pub const WIN_W: f64 = 760.0;
 /// Window height in logical px (tauri.conf.json).
-const WIN_H: f64 = 330.0;
+pub const WIN_H: f64 = 330.0;
 /// Gap between the screen edge and the island when it sits left or right.
 const SIDE_MARGIN: i32 = 12;
 
