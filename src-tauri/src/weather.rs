@@ -37,6 +37,29 @@ pub struct Rain {
     pub prob: u32,
 }
 
+/// One slot of the forecast by hours (the next 12 h, every 2 h).
+#[derive(Serialize, Clone, PartialEq, Debug)]
+pub struct Hour {
+    /// Epoch ms.
+    pub at: i64,
+    pub temp: Option<f64>,
+    pub code: Option<u32>,
+    pub is_day: bool,
+    /// Chance of rain, %.
+    pub prob: Option<u32>,
+}
+
+/// One of the next days (tomorrow on).
+#[derive(Serialize, Clone, PartialEq, Debug)]
+pub struct Day {
+    /// Epoch ms of local midnight.
+    pub at: i64,
+    pub code: Option<u32>,
+    pub max: Option<f64>,
+    pub min: Option<f64>,
+    pub prob: Option<u32>,
+}
+
 /// What the UI shows. Temperatures are already in the chosen units.
 #[derive(Serialize, Clone, PartialEq, Default, Debug)]
 pub struct Weather {
@@ -50,6 +73,8 @@ pub struct Weather {
     /// Today's highest chance of rain, %.
     pub rain_prob: Option<u32>,
     pub rain: Option<Rain>,
+    pub hours: Vec<Hour>,
+    pub days: Vec<Day>,
     /// Epoch ms of the last good download (0 = never).
     pub updated: i64,
     /// Spanish, ready to show; None when the last download worked.
@@ -134,9 +159,9 @@ fn fetch(place: &Place, units: &str) -> Result<Value, String> {
         .query("longitude", format!("{:.4}", place.lon))
         .query("current", "temperature_2m,weather_code,is_day,precipitation")
         .query("minutely_15", "precipitation")
-        .query("hourly", "precipitation_probability")
-        .query("daily", "temperature_2m_max,temperature_2m_min,precipitation_probability_max")
-        .query("forecast_days", "2")
+        .query("hourly", "precipitation_probability,temperature_2m,weather_code,is_day")
+        .query("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max")
+        .query("forecast_days", "4")
         .query("timezone", "auto")
         .query("timeformat", "unixtime");
     if units == "f" {
@@ -174,9 +199,51 @@ fn parse(body: &Value, now: i64) -> Weather {
             &series(&body["minutely_15"], "precipitation"),
             &series(&body["hourly"], "precipitation_probability"),
         ),
+        hours: hours(&body["hourly"], now),
+        days: days(&body["daily"]),
         updated: now,
         error: None,
     }
+}
+
+/// How many slots, and how far apart, in the forecast by hours.
+const HOURS: usize = 6;
+const HOURS_STEP: usize = 2;
+const DAYS: usize = 3;
+
+/// The next `HOURS` slots `HOURS_STEP` hours apart, from the first hour that
+/// starts after now.
+fn hours(block: &Value, now: i64) -> Vec<Hour> {
+    let Some(times) = block["time"].as_array() else { return Vec::new() };
+    let at = |i: usize, k: &str| block[k].get(i).cloned().unwrap_or(Value::Null);
+    let Some(first) = times.iter().position(|t| t.as_i64().is_some_and(|t| t * 1000 > now)) else { return Vec::new() };
+    (first..times.len())
+        .step_by(HOURS_STEP)
+        .take(HOURS)
+        .map(|i| Hour {
+            at: times[i].as_i64().unwrap_or(0) * 1000,
+            temp: at(i, "temperature_2m").as_f64(),
+            code: at(i, "weather_code").as_u64().map(|c| c as u32),
+            is_day: at(i, "is_day").as_u64() != Some(0),
+            prob: at(i, "precipitation_probability").as_f64().map(|p| p.round() as u32),
+        })
+        .collect()
+}
+
+/// Tomorrow and the `DAYS - 1` after it (index 0 is today).
+fn days(block: &Value) -> Vec<Day> {
+    let Some(times) = block["time"].as_array() else { return Vec::new() };
+    let at = |i: usize, k: &str| block[k].get(i).cloned().unwrap_or(Value::Null);
+    (1..times.len())
+        .take(DAYS)
+        .map(|i| Day {
+            at: times[i].as_i64().unwrap_or(0) * 1000,
+            code: at(i, "weather_code").as_u64().map(|c| c as u32),
+            max: at(i, "temperature_2m_max").as_f64(),
+            min: at(i, "temperature_2m_min").as_f64(),
+            prob: at(i, "precipitation_probability_max").as_f64().map(|p| p.round() as u32),
+        })
+        .collect()
 }
 
 /// `(epoch ms, value)` pairs from one of Open-Meteo's time series.
@@ -312,6 +379,42 @@ mod tests {
         assert!(w.is_day);
         assert_eq!((w.max, w.min, w.rain_prob), (Some(22.1), Some(12.3), Some(75)));
         assert_eq!(w.rain, Some(Rain { at: NOW + 25 * MIN, prob: 75 }));
+    }
+
+    #[test]
+    fn forecast_by_hours_and_days() {
+        let h = 3600;
+        let s = NOW / 1000;
+        // Hourly from 2 h ago: the first slot is the next whole hour, then every 2 h.
+        let times: Vec<i64> = (0..20).map(|i| s - 2 * h + i * h + 600).collect();
+        let body = json!({
+            "hourly": {
+                "time": times,
+                "temperature_2m": (0..20).map(|i| i as f64).collect::<Vec<_>>(),
+                "weather_code": vec![3; 20],
+                "is_day": (0..20).map(|i| if i < 6 { 1 } else { 0 }).collect::<Vec<_>>(),
+                "precipitation_probability": vec![40; 20]
+            },
+            "daily": {
+                "time": [s - 3 * h, s + 21 * h, s + 45 * h, s + 69 * h],
+                "weather_code": [0, 61, 3, 95],
+                "temperature_2m_max": [22.0, 19.5, 20.0, 18.0],
+                "temperature_2m_min": [10.0, 9.0, 8.5, 7.0],
+                "precipitation_probability_max": [5, 80, 20, 60]
+            }
+        });
+        let hrs = hours(&body["hourly"], NOW);
+        assert_eq!(hrs.len(), 6);
+        assert_eq!(hrs[0].at, (times[2]) * 1000);
+        assert_eq!(hrs.iter().map(|h| h.temp.unwrap()).collect::<Vec<_>>(), [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]);
+        assert!(hrs[0].is_day && !hrs[2].is_day);
+        assert_eq!(hrs[0].prob, Some(40));
+        let d = days(&body["daily"]);
+        assert_eq!(d.len(), 3);
+        assert_eq!((d[0].code, d[0].max, d[0].min, d[0].prob), (Some(61), Some(19.5), Some(9.0), Some(80)));
+        assert_eq!(d[2].code, Some(95));
+        // Missing blocks: empty, not a panic.
+        assert!(hours(&json!({}), NOW).is_empty() && days(&json!({})).is_empty());
     }
 
     #[test]

@@ -30,3 +30,27 @@ export function rainUntil(at, now) {
   const m = Math.round((at - now) / 60_000);
   return m <= 0 ? 'ya' : `en ~${m} min`;
 }
+
+const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+/** A forecast slot's hour: "17:00", or "5 p.m." with a 12-hour clock. */
+export function hourTag(at, h12) {
+  const h = new Date(at).getHours();
+  if (!h12) return `${String(h).padStart(2, '0')}:00`;
+  return `${h % 12 || 12} ${h < 12 ? 'a.m.' : 'p.m.'}`;
+}
+
+/** A forecast day: "Mañana" for tomorrow, else the short weekday ("Lun"). */
+export function dayTag(at, now) {
+  const d = new Date(at);
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return d.toDateString() === tomorrow.toDateString() ? 'Mañana' : DAY_NAMES[d.getDay()];
+}
+
+/** settings.clock → 12-hour? 'auto' asks the engine, like fmt.hm does. */
+export function uses12h(clock) {
+  if (clock === '12' || clock === '24') return clock === '12';
+  const cycle = new Intl.DateTimeFormat('es-MX', { hour: 'numeric' }).resolvedOptions().hourCycle;
+  return cycle === 'h12' || cycle === 'h11';
+}

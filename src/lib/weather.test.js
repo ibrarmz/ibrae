@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deg, rainUntil, wxDetail, wxInfo } from './weather.js';
+import { dayTag, deg, hourTag, rainUntil, uses12h, wxDetail, wxInfo } from './weather.js';
 
 describe('wxInfo', () => {
   it.each([
@@ -35,5 +35,24 @@ describe('deg / rainUntil', () => {
     expect(deg(null)).toBe('');
     expect(rainUntil(25 * 60_000, 0)).toBe('en ~25 min');
     expect(rainUntil(0, 1000)).toBe('ya');
+  });
+});
+
+describe('forecast tags', () => {
+  it('labels hours in 24 or 12 h', () => {
+    expect(hourTag(new Date(2026, 11, 26, 17).getTime(), false)).toBe('17:00');
+    expect(hourTag(new Date(2026, 11, 26, 7).getTime(), false)).toBe('07:00');
+    expect(hourTag(new Date(2026, 11, 26, 17).getTime(), true)).toBe('5 p.m.');
+    expect(hourTag(new Date(2026, 11, 26, 0).getTime(), true)).toBe('12 a.m.');
+  });
+  it('labels days', () => {
+    const now = new Date(2026, 11, 26, 15).getTime(); // a Saturday
+    expect(dayTag(new Date(2026, 11, 27).getTime(), now)).toBe('Mañana');
+    expect(dayTag(new Date(2026, 11, 28).getTime(), now)).toBe('Lun');
+  });
+  it('follows the clock setting', () => {
+    expect(uses12h('12')).toBe(true);
+    expect(uses12h('24')).toBe(false);
+    expect(typeof uses12h('auto')).toBe('boolean');
   });
 });

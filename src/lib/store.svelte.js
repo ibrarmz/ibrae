@@ -47,7 +47,7 @@ export const settings = $state({
   hide_when_covered: true,
   focus_mins: 25,
   break_mins: 5,
-  tabs: ['claude', 'music', 'focus', 'notes', 'sys', 'cal'],
+  tabs: ['claude', 'music', 'notes', 'sys', 'cal'],
   claude_peek: true,
   claude_approve: true,
   osd_volume: true,

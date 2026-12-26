@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { media, focus, claude, clock, claudeElapsed, focusRemaining, focusMins, fmt, settings, weather } from './store.svelte.js';
-  import { deg, wxDetail, wxInfo } from './weather.js';
+  import { dayTag, deg, hourTag, uses12h, wxDetail, wxInfo } from './weather.js';
   import { icon } from './icons.js';
   import Cover from './Cover.svelte';
 
@@ -39,6 +39,10 @@
   // The third card: the weather, unless it's off (no city) or a focus session
   // is running, when its countdown matters more.
   const showWx = $derived(wx && !focus.running);
+  // Clicking the weather card swaps the cards for the forecast.
+  let forecast = $state(false);
+  const h12 = $derived(uses12h(settings.clock));
+  const wet = (p) => p != null && p >= 40;
 
   const focusLine = $derived(
     focus.running ? `${fmt.mmss(focusRemaining())} restantes` : `${focusMins()}:00 · listo para iniciar`,
@@ -49,9 +53,43 @@
   <div class="clock">
     <div class="big">{fmt.hm(now).replace(/\s?[ap]\.?\s?m\.?$/i, '')}</div>
     <div class="date">{fmt.dateLong(now)}</div>
-    <div class="date">{focus.sessions} {focus.sessions === 1 ? 'sesión' : 'sesiones'} de focus hoy</div>
+    {#if settings.tabs.includes('focus') || focus.sessions > 0}
+      <div class="date">{focus.sessions} {focus.sessions === 1 ? 'sesión' : 'sesiones'} de focus hoy</div>
+    {/if}
     {#if memory !== null}<div class="mem">Esta isla usa {memory} MB</div>{/if}
   </div>
+  {#if forecast && wx}
+  <div class="fc">
+    <div class="fchead">
+      <span class="label">PRONÓSTICO{wx.place ? ` · ${wx.place.toUpperCase()}` : ''}</span>
+      <button class="x" aria-label="Cerrar el pronóstico" onclick={() => (forecast = false)}>{@html icon('x', 14, 2)}</button>
+    </div>
+    <div class="hours">
+      {#each wx.hours ?? [] as h (h.at)}
+        {@const look = wxInfo(h.code, h.is_day)}
+        <div class="slot" title={look.label}>
+          <span class="when">{hourTag(h.at, h12)}</span>
+          <span class="sico">{@html icon(look.icon, 18, 1.8)}</span>
+          <span class="num t">{deg(h.temp)}</span>
+          <span class="p" class:wet={wet(h.prob)}>{h.prob ?? 0}%</span>
+        </div>
+      {/each}
+    </div>
+    <div class="days">
+      {#each wx.days ?? [] as d (d.at)}
+        {@const look = wxInfo(d.code, true)}
+        <div class="day" title={look.label}>
+          <span class="dico">{@html icon(look.icon, 16, 1.8)}</span>
+          <span class="dtxt">
+            <span class="when">{dayTag(d.at, clock.now)}</span>
+            <span class="num">{deg(d.max)} <span class="lo">{deg(d.min)}</span></span>
+          </span>
+          {#if wet(d.prob)}<span class="p wet">{d.prob}%</span>{/if}
+        </div>
+      {/each}
+    </div>
+  </div>
+  {:else}
   <div class="cards">
     <button class="card" onclick={() => go('music')}>
       <Cover size={34} radius={9} />
@@ -62,21 +100,22 @@
       <span class="txt"><span class="label">CLAUDE</span><span class="v">{claudeLine}</span></span>
     </button>
     {#if showWx}
-      <div class="card wxcard" title={wx.error ? `Sin actualizar: ${wx.error}` : [wxLook.label, wxDetail(wx)].filter(Boolean).join(' · ')}>
+      <button class="card" title={wx.error ? `Sin actualizar: ${wx.error}` : 'Ver el pronóstico'} onclick={() => (forecast = true)}>
         <span class="ico wx">{@html icon(wxLook.icon, 18, 1.8)}</span>
         <span class="txt">
           <span class="label">CLIMA{wx.place ? ` · ${wx.place.toUpperCase()}` : ''}</span>
           <span class="v"><span class="num">{deg(wx.temp)}</span> {wxLook.label}</span>
           <span class="sub">{wxDetail(wx)}</span>
         </span>
-      </div>
-    {:else}
+      </button>
+    {:else if focus.running || settings.tabs.includes('focus')}
       <button class="card" onclick={() => go('focus')}>
         <span class="ico">{@html icon('timer', 16, 2)}</span>
         <span class="txt"><span class="label">FOCUS</span><span class="v">{focusLine}</span></span>
       </button>
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
@@ -116,9 +155,23 @@
     color: var(--violet);
   }
   .ico.wx { background: rgba(245, 194, 107, 0.18); color: #f5c26b; }
-  /* Nothing to open: the weather lives here and in Ajustes. */
-  .wxcard { padding: 8px 12px; cursor: default; }
-  .wxcard:hover { background: rgba(255, 255, 255, 0.06); }
+  .fc { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-width: 0; }
+  .fchead { display: flex; align-items: center; justify-content: space-between; }
+  .x { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--dim); }
+  .x:hover { background: rgba(255, 255, 255, 0.1); color: var(--fg); }
+  .hours { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 8px 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+  .when { font-family: var(--sans); font-size: 10.5px; color: var(--dim); white-space: nowrap; }
+  .sico, .dico { display: grid; color: #f5c26b; }
+  .t { font-size: 13px; }
+  .p { font-family: var(--sans); font-size: 10px; color: var(--faint); }
+  .p.wet { color: #7dd3fc; }
+  .days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .day { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
+  .dtxt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .dtxt .num { font-size: 12px; white-space: nowrap; }
+  .lo { color: var(--faint); }
+  .day .p { margin-left: auto; }
   .sub { font-family: var(--sans); font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ico.clay { background: rgba(217, 119, 87, 0.22); color: #e8916f; }
   .ico.wait { background: rgba(255, 140, 60, 0.3); color: #ffb585; }

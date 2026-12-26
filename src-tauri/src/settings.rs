@@ -82,7 +82,9 @@ impl Default for Settings {
             hide_when_covered: true,
             focus_mins: 25,
             break_mins: 5,
-            tabs: TABS.iter().map(|s| s.to_string()).collect(),
+            // Focus is there to switch on in Ajustes, off for new installs:
+            // few people used it. Existing files keep their own list.
+            tabs: TABS.iter().filter(|t| **t != "focus").map(|s| s.to_string()).collect(),
             claude_peek: true,
             claude_approve: true,
             transparency: 0,
