@@ -64,6 +64,17 @@ pub struct HitState {
     following: Mutex<Option<String>>,
 }
 
+/// Linux: where KWin last saw the cursor (logical px), sent by the KWin script
+/// whenever the cursor moves to another monitor. A layer surface (and XWayland,
+/// over native windows) can't read the cursor itself.
+#[cfg(target_os = "linux")]
+static KWIN_CURSOR: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+
+#[cfg(target_os = "linux")]
+pub fn set_kwin_cursor(p: (f64, f64)) {
+    *KWIN_CURSOR.lock().unwrap() = Some(p);
+}
+
 /// How long the cursor must stay on another monitor before the island follows it.
 const FOLLOW_AFTER: Duration = Duration::from_secs(1);
 
@@ -246,16 +257,66 @@ pub fn start(win: WebviewWindow) {
         platform::watch_leave(&win);
         // Plasma Wayland: KWin sees native Wayland windows, X11 doesn't. A layer
         // surface can't use the X11 check at all (it would only see XWayland apps).
+        // Hyprland and Sway answer over their own IPC (wm.rs).
         let kwin = crate::kwin::wanted() && crate::kwin::start(win.clone());
-        watch_covered(win, !kwin && !crate::layer::active());
-        return;
+        let wm = if kwin { None } else { crate::wm::detect() };
+        watch_covered(win, !kwin && wm.is_none() && !crate::layer::active(), wm);
     }
-    #[allow(unreachable_code)]
+    #[cfg(not(any(windows, target_os = "linux")))]
     watch_covered(win, true);
 }
 
 /// Linux: the "maximized window in front" check (unless KWin does it) and the
 /// monitor tick; hover lives in the UI.
+#[cfg(target_os = "linux")]
+fn watch_covered(win: WebviewWindow, check_x11: bool, wm: Option<crate::wm::Wm>) {
+    if let Some(wm) = &wm {
+        eprintln!("hit: ventanas y cursor por la IPC de {}", wm.name());
+    }
+    thread::spawn(move || {
+        let mut covered = false;
+        let mut pending = None;
+        let mut tick: u32 = 0;
+        loop {
+            thread::sleep(Duration::from_millis(300));
+            tick = tick.wrapping_add(1);
+            let state = win.state::<HitState>();
+            // Only "cursor" mode needs it: don't ask the compositor otherwise.
+            let follow = *state.mode.lock().unwrap() == monitors::CURSOR;
+            let cursor = if follow { linux_cursor(&win, wm.as_ref()) } else { None };
+            monitor_tick(&win, tick, 7, cursor, &mut pending);
+            if !tick.is_multiple_of(2) {
+                continue;
+            }
+            let (ox, oy, sf) = *state.origin.lock().unwrap();
+            let sf = if sf > 0.0 { sf } else { 1.0 };
+            let now = match &wm {
+                Some(wm) => wm.covers((ox / sf + 20.0, oy / sf + 5.0)),
+                None if check_x11 => Some(platform::foreground_covers((ox + 10.0, oy + 5.0))),
+                None => None,
+            };
+            if let Some(now) = now.filter(|n| *n != covered) {
+                covered = now;
+                set_covered(&win, covered);
+            }
+        }
+    });
+}
+
+/// The cursor for the "cursor" monitor mode, in `Mon::rect` space: from KWin
+/// or the compositor's IPC, else X11 (which only sees it over X11 windows).
+#[cfg(target_os = "linux")]
+fn linux_cursor(win: &WebviewWindow, wm: Option<&crate::wm::Wm>) -> Option<(f64, f64)> {
+    let logical = *KWIN_CURSOR.lock().unwrap();
+    match logical.or_else(|| wm.and_then(|w| w.cursor())) {
+        Some(p) => monitors::from_logical(&win.state::<HitState>().mons.lock().unwrap(), p),
+        None if !crate::layer::active() => platform::cursor(win),
+        None => None,
+    }
+}
+
+/// Other platforms without native hover: the X11-style loop.
+#[cfg(not(any(windows, target_os = "linux")))]
 fn watch_covered(win: WebviewWindow, check_covered: bool) {
     thread::spawn(move || {
         let mut covered = false;
@@ -264,7 +325,6 @@ fn watch_covered(win: WebviewWindow, check_covered: bool) {
         loop {
             thread::sleep(Duration::from_millis(300));
             tick = tick.wrapping_add(1);
-            // X11 sees the pointer only over X11 windows on a Wayland session.
             monitor_tick(&win, tick, 7, platform::cursor(&win), &mut pending);
             if !check_covered || !tick.is_multiple_of(2) {
                 continue;

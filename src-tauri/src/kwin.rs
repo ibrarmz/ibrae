@@ -4,7 +4,8 @@
 //! small KWin script over D-Bus that watches the active window and calls back
 //! into the island's own D-Bus service with `Covered(bool)`. The same script
 //! pins the island to the top edge, over a top panel (KWin would otherwise
-//! place it below the panel).
+//! place it below the panel), and reports which monitor the cursor is on, for
+//! the "cursor" monitor mode.
 
 use std::sync::{Mutex, OnceLock};
 use tauri::{Manager, WebviewWindow};
@@ -28,6 +29,12 @@ impl Island {
     /// covering the island's monitor (maximized or fullscreen).
     fn covered(&self, covered: bool) {
         crate::hit::set_covered(&self.win, covered);
+    }
+
+    /// Called by the KWin script when the cursor moves to another monitor
+    /// (logical px), for the "cursor" monitor mode.
+    fn cursor(&self, x: i32, y: i32) {
+        crate::hit::set_kwin_cursor((x as f64, y as f64));
     }
 }
 
@@ -208,12 +215,32 @@ function watch(w) {{
     }}
 }}
 
+// The monitor under the cursor, sent only when it changes: a layer surface
+// can't read the cursor, and XWayland only sees it over X11 windows.
+let cursorScreen = null;
+function cursorMoved() {{
+    const p = workspace.cursorPos;
+    const screens = workspace.screens || [];
+    for (let i = 0; i < screens.length; i++) {{
+        const g = screens[i].geometry;
+        if (p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height) {{
+            if (screens[i] !== cursorScreen) {{
+                cursorScreen = screens[i];
+                callDBus("{BUS_NAME}", "{OBJ_PATH}", "dev.dynamicisland.Island", "Cursor", Math.round(p.x), Math.round(p.y));
+            }}
+            return;
+        }}
+    }}
+}}
+if (workspace.cursorPosChanged) workspace.cursorPosChanged.connect(cursorMoved);
+
 workspace.windowAdded.connect(function (w) {{ if (isIsland(w)) pin(); }});
 workspace.windowActivated.connect(function (w) {{ watch(w); update(); }});
 workspace.windowRemoved.connect(function (w) {{ if (w === watched) watched = null; update(); }});
 pin();
 watch(workspace.activeWindow);
 update();
+cursorMoved();
 "#
     )
 }

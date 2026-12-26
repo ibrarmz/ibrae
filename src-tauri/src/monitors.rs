@@ -31,6 +31,14 @@ impl Mon {
 
 /// The monitors right now. Asks the windowing system, so it isn't free: callers
 /// cache it (see `hit.rs`).
+/// A point in the compositor's logical coordinates (KWin, Hyprland, Sway) in
+/// the space of `Mon::rect`, which is each monitor's logical rect times its
+/// own scale. None when it's on no monitor.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn from_logical(mons: &[Mon], (x, y): (f64, f64)) -> Option<(f64, f64)> {
+    mons.iter().map(|m| (m, (x * m.scale, y * m.scale))).find(|(m, p)| m.contains(*p)).map(|(_, p)| p)
+}
+
 pub fn snapshot(win: &WebviewWindow) -> Vec<Mon> {
     let primary_name = win.primary_monitor().ok().flatten().and_then(|m| m.name().cloned());
     let names = platform::names();
@@ -58,6 +66,7 @@ pub fn snapshot(win: &WebviewWindow) -> Vec<Mon> {
         })
         .collect();
     // Two identical monitors: tell them apart.
+    unique_keys(&mut out);
     for i in 0..out.len() {
         if out.iter().filter(|m| m.label == out[i].label).count() > 1 {
             out[i].label = format!("{} ({})", out[i].label, i + 1);
@@ -73,6 +82,19 @@ pub fn snapshot(win: &WebviewWindow) -> Vec<Mon> {
 
 /// Where the island should be, given the setting and (for "cursor") the
 /// monitor it is following.
+/// Two monitors of the same model (or GTK on Wayland, which may call every
+/// output "Unknown") would share a key: the island couldn't tell them apart,
+/// and the "cursor" mode never saw it move to the other one. Those get their
+/// position added, which stays put while the layout does.
+fn unique_keys(mons: &mut [Mon]) {
+    let keys: Vec<String> = mons.iter().map(|m| m.key.clone()).collect();
+    for m in mons.iter_mut() {
+        if keys.iter().filter(|k| **k == m.key).count() > 1 {
+            m.key = format!("{}@{},{}", m.key, m.rect.0, m.rect.1);
+        }
+    }
+}
+
 pub fn choose<'a>(mons: &'a [Mon], setting: &str, following: Option<&str>) -> Option<&'a Mon> {
     let primary = || mons.iter().find(|m| m.primary).or_else(|| mons.first());
     match setting {
@@ -190,6 +212,26 @@ mod platform {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn same_model_monitors_get_distinct_keys() {
+        let mon = |key: &str, rect| Mon { key: key.into(), label: String::new(), primary: false, rect, scale: 1.0 };
+        let mut mons = vec![mon("Unknown", (1280, 0, 1280, 720)), mon("Unknown", (0, 0, 1280, 720)), mon("DP-3", (0, 720, 800, 600))];
+        unique_keys(&mut mons);
+        let keys: Vec<&str> = mons.iter().map(|m| m.key.as_str()).collect();
+        assert_eq!(keys, ["Unknown@1280,0", "Unknown@0,0", "DP-3"]);
+    }
+
+    #[test]
+    fn logical_points_land_on_the_right_scaled_monitor() {
+        let mon = |key: &str, rect, scale| Mon { key: key.into(), label: String::new(), primary: false, rect, scale };
+        // 1920×1080 at 100 %, then a 4K at 200 % to its right (logical x 1920).
+        let mons = [mon("a", (0, 0, 1920, 1080), 1.0), mon("b", (3840, 0, 3840, 2160), 2.0)];
+        let on = |p| from_logical(&mons, p).and_then(|p| mons.iter().find(|m| m.contains(p))).map(|m| m.key.clone());
+        assert_eq!(on((100.0, 100.0)).as_deref(), Some("a"));
+        assert_eq!(on((2500.0, 300.0)).as_deref(), Some("b"));
+        assert_eq!(on((-50.0, 0.0)), None);
+    }
+
     use super::*;
 
     fn mon(key: &str, primary: bool, x: i32) -> Mon {

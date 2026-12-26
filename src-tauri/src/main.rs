@@ -20,6 +20,8 @@ mod update;
 mod weather;
 #[cfg(target_os = "linux")]
 mod webkit;
+#[cfg(target_os = "linux")]
+mod wm;
 
 use std::sync::OnceLock;
 use tauri::{
