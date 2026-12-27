@@ -6,7 +6,7 @@
   import { init, media, focus, claude, clock, fmt, setClockSeconds, settings, activeAgents, waitingAgent, calPill, calCmd, update, audio, osd, sys, weather } from './lib/store.svelte.js';
   import { icon } from './lib/icons.js';
   import Pill from './lib/Pill.svelte';
-  import { pillActs, pillWidth, waitInfo } from './lib/pill.js';
+  import { coverMode, pillActs, pillWidth, waitInfo } from './lib/pill.js';
   import Home from './lib/Home.svelte';
   import Claude from './lib/Claude.svelte';
   import Music from './lib/Music.svelte';
@@ -60,7 +60,8 @@
   // Cursor passed over without intent: fade out, clicks go to what's underneath.
   let ghost = $state(false);
   // Foreground window on this monitor is maximized / fullscreen.
-  let covered = $state(false);
+  // 'none' | 'max' | 'full' (hit.rs Cover).
+  let covered = $state('none');
   let hovering = false;
   let leaveT, peekT;
 
@@ -113,7 +114,11 @@
   const alert = $derived(!open && acts[0] === 'cal-alert');
   const line = $derived(!open && acts.length === 0);
   // Claude asking for permission must be seen even behind a maximized window.
-  const tucked = $derived(settings.hide_when_covered && !open && covered && !asking && !alert && !osdOn);
+  const cover = $derived(
+    coverMode({ covered, hideWhenCovered: settings.hide_when_covered, quiet: settings.fullscreen_quiet, open, asking, alert, osdOn }),
+  );
+  const tucked = $derived(cover === 'tucked');
+  const gone = $derived(cover === 'hidden');
   // A subagent asking names itself ("Agente general-purpose pide permiso"): needs more room.
   const agentAsks = $derived(!!waitInfo({ perm: claude.perms[0], session: claude.session, waitingAgent: waitingAgent() }).agent?.kind);
   const pillW = $derived(
@@ -121,8 +126,8 @@
   );
   const w = $derived(open ? OPEN.w : line ? LINE.w : pillW);
   const h = $derived(open ? OPEN.h : line ? LINE.h : alert ? ALERT_H : PILL_H);
-  // Slide up leaving 2 px visible.
-  const lift = $derived(tucked ? -(h + TOP - 2) : 0);
+  // Slide up leaving 2 px visible, or all the way out (shadow included).
+  const lift = $derived(gone ? -(h + TOP + 30) : tucked ? -(h + TOP - 2) : 0);
 
   // Left / right: the core puts the window at that screen edge and the island
   // hugs the same edge of the window; centre: centred in both.
@@ -133,7 +138,7 @@
   // Tell the core where the island can be grabbed (kept for Linux hover too).
   let hit = { x: 0, y: 0, w: 0, h: 0 };
   $effect(() => {
-    const [hw, hh] = open ? [w, h + TOP] : tucked ? [Math.max(w, EDGE.w), EDGE.h] : line ? [LINE.hitW, LINE.hitH] : [w, h + TOP];
+    const [hw, hh] = gone ? [0, 0] : open ? [w, h + TOP] : tucked ? [Math.max(w, EDGE.w), EDGE.h] : line ? [LINE.hitW, LINE.hitH] : [w, h + TOP];
     hit = { x: anchorX(hw), y: 0, w: hw, h: hh };
     invoke('set_hit_rect', { ...hit, open, busy: acts.length > 0 });
   });

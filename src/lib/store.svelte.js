@@ -45,6 +45,7 @@ export const settings = $state({
   dwell_busy: 600,
   ghost: true,
   hide_when_covered: true,
+  fullscreen_quiet: true,
   focus_mins: 25,
   break_mins: 5,
   tabs: ['claude', 'music', 'notes', 'sys', 'cal'],

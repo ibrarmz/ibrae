@@ -24,7 +24,7 @@
 
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU8, Ordering},
         Mutex,
     },
     thread,
@@ -98,17 +98,47 @@ pub fn set_hit_rect(
     let _ = window;
 }
 
-/// Last `covered` value, for a UI that starts listening after it was sent.
-static COVERED: AtomicBool = AtomicBool::new(false);
+/// What the focused window on the island's monitor is doing. Fullscreen
+/// (games, video) can hide the island completely ("No molestar en pantalla
+/// completa"); maximized only tucks it away.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Cover {
+    #[default]
+    None,
+    Max,
+    Full,
+}
 
-pub fn set_covered(win: &WebviewWindow, covered: bool) {
-    COVERED.store(covered, Ordering::Relaxed);
+impl Cover {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Cover::Max,
+            2 => Cover::Full,
+            _ => Cover::None,
+        }
+    }
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "max" => Cover::Max,
+            "full" => Cover::Full,
+            _ => Cover::None,
+        }
+    }
+}
+
+/// Last `covered` value, for a UI that starts listening after it was sent.
+static COVERED: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_covered(win: &WebviewWindow, covered: Cover) {
+    COVERED.store(covered as u8, Ordering::Relaxed);
     let _ = win.emit("covered", covered);
 }
 
 #[tauri::command]
-pub fn covered() -> bool {
-    COVERED.load(Ordering::Relaxed)
+pub fn covered() -> Cover {
+    Cover::from_u8(COVERED.load(Ordering::Relaxed))
 }
 
 /// Called when the island collapses after the user clicked or typed in it:
@@ -274,7 +304,7 @@ fn watch_covered(win: WebviewWindow, check_x11: bool, wm: Option<crate::wm::Wm>)
         eprintln!("hit: ventanas y cursor por la IPC de {}", wm.name());
     }
     thread::spawn(move || {
-        let mut covered = false;
+        let mut covered = Cover::None;
         let mut pending = None;
         let mut tick: u32 = 0;
         loop {
@@ -319,7 +349,7 @@ fn linux_cursor(win: &WebviewWindow, wm: Option<&crate::wm::Wm>) -> Option<(f64,
 #[cfg(not(any(windows, target_os = "linux")))]
 fn watch_covered(win: WebviewWindow, check_covered: bool) {
     thread::spawn(move || {
-        let mut covered = false;
+        let mut covered = Cover::None;
         let mut pending = None;
         let mut tick: u32 = 0;
         loop {
@@ -343,7 +373,7 @@ fn watch_covered(win: WebviewWindow, check_covered: bool) {
 fn track_cursor(win: WebviewWindow) {
     thread::spawn(move || {
         let mut hover = Hover::Away;
-        let mut covered = false;
+        let mut covered = Cover::None;
         let mut tick: u32 = 0;
         let mut pending = None;
         loop {
@@ -415,6 +445,7 @@ fn track_cursor(win: WebviewWindow) {
 
 #[cfg(windows)]
 mod platform {
+    use super::Cover;
     use tauri::WebviewWindow;
     use windows::Win32::{
         Foundation::{POINT, RECT},
@@ -514,22 +545,22 @@ mod platform {
         }
     }
 
-    pub fn foreground_covers(island_point: (f64, f64)) -> bool {
+    pub fn foreground_covers(island_point: (f64, f64)) -> Cover {
         unsafe {
             let fg = GetForegroundWindow();
             if fg.is_invalid() {
-                return false;
+                return Cover::None;
             }
             let mut pid = 0u32;
             GetWindowThreadProcessId(fg, Some(&mut pid));
             if pid == std::process::id() {
-                return false;
+                return Cover::None;
             }
             let mut class = [0u16; 64];
             let n = GetClassNameW(fg, &mut class) as usize;
             let class = String::from_utf16_lossy(&class[..n]);
             if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
-                return false;
+                return Cover::None;
             }
             let ours = MonitorFromPoint(
                 POINT { x: island_point.0 as i32, y: island_point.1 as i32 },
@@ -537,20 +568,21 @@ mod platform {
             );
             let theirs = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
             if ours != theirs {
-                return false;
+                return Cover::None;
             }
             if IsZoomed(fg).as_bool() {
-                return true;
+                return Cover::Max;
             }
             // Fullscreen (games, video, presentations): window covers the whole monitor.
             let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
             let mut r = RECT::default();
-            GetMonitorInfoW(theirs, &mut info).as_bool()
+            let full = GetMonitorInfoW(theirs, &mut info).as_bool()
                 && GetWindowRect(fg, &mut r).is_ok()
                 && r.left <= info.rcMonitor.left
                 && r.top <= info.rcMonitor.top
                 && r.right >= info.rcMonitor.right
-                && r.bottom >= info.rcMonitor.bottom
+                && r.bottom >= info.rcMonitor.bottom;
+            if full { Cover::Full } else { Cover::None }
         }
     }
 }
@@ -561,6 +593,7 @@ mod platform {
 #[cfg(target_os = "linux")]
 #[allow(dead_code)] // cursor/mouse/ctrl are only used by the Windows-style loop
 mod platform {
+    use super::Cover;
     use std::sync::OnceLock;
     use tauri::WebviewWindow;
     use x11rb::{
@@ -672,27 +705,25 @@ mod platform {
 
     pub fn keep_on_top(_: &WebviewWindow) {}
 
-    pub fn foreground_covers(island: (f64, f64)) -> bool {
-        let Some(x) = x() else { return false };
+    pub fn foreground_covers(island: (f64, f64)) -> Cover {
+        let Some(x) = x() else { return Cover::None };
         let Some(&active) = prop32(x, x.root, x.atoms._NET_ACTIVE_WINDOW, AtomEnum::WINDOW).first() else {
-            return false;
+            return Cover::None;
         };
         if active == 0 || prop32(x, active, x.atoms._NET_WM_PID, AtomEnum::CARDINAL).first() == Some(&std::process::id()) {
-            return false;
+            return Cover::None;
         }
         let state = prop32(x, active, x.atoms._NET_WM_STATE, AtomEnum::ATOM);
         let full = state.contains(&x.atoms._NET_WM_STATE_FULLSCREEN);
         let maxed = state.contains(&x.atoms._NET_WM_STATE_MAXIMIZED_VERT)
             && state.contains(&x.atoms._NET_WM_STATE_MAXIMIZED_HORZ);
-        if !(full || maxed) {
-            return false;
-        }
+        let kind = if full { Cover::Full } else if maxed { Cover::Max } else { return Cover::None };
         // Same monitor: the window spans the island's horizontal position.
         let geo = x.conn.get_geometry(active).ok().and_then(|c| c.reply().ok());
         let pos = x.conn.translate_coordinates(active, x.root, 0, 0).ok().and_then(|c| c.reply().ok());
         match (geo, pos) {
-            (Some(g), Some(p)) => island.0 >= p.dst_x as f64 && island.0 <= p.dst_x as f64 + g.width as f64,
-            _ => true,
+            (Some(g), Some(p)) if !(island.0 >= p.dst_x as f64 && island.0 <= p.dst_x as f64 + g.width as f64) => Cover::None,
+            _ => kind,
         }
     }
 }
@@ -712,8 +743,8 @@ mod platform {
     pub fn ctrl_down() -> bool {
         false
     }
-    pub fn foreground_covers(_: (f64, f64)) -> bool {
-        false
+    pub fn foreground_covers(_: (f64, f64)) -> super::Cover {
+        super::Cover::None
     }
     pub fn keep_on_top(_: &WebviewWindow) {}
 }

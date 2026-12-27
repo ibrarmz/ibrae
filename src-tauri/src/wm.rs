@@ -9,6 +9,7 @@
 //! second at most and the cursor only in "cursor" mode. All points are in the
 //! compositor's logical coordinates. The JSON readers are pure and tested.
 
+use crate::hit::Cover;
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
@@ -45,9 +46,9 @@ impl Wm {
         }
     }
 
-    /// The focused window covers `island` (fullscreen, or maximized on
-    /// Hyprland). None when the compositor didn't answer.
-    pub fn covers(&self, island: (f64, f64)) -> Option<bool> {
+    /// Whether the focused window covers `island`, fullscreen or maximized
+    /// (Sway has no maximize). None when the compositor didn't answer.
+    pub fn covers(&self, island: (f64, f64)) -> Option<Cover> {
         match self {
             Wm::Hyprland(sock) => hypr_covers(&hypr(sock, "j/activewindow")?, island),
             Wm::Sway(sock) => Some(sway_covers(&sway(sock, GET_TREE)?, island)),
@@ -106,18 +107,26 @@ fn num(v: &Value) -> f64 {
 }
 
 /// `j/activewindow`: `fullscreen` is 0 none, 1 maximized, 2 fullscreen (3 both)
-/// on Hyprland ≥ 0.42, a bool before. No window focused: `{}`.
-fn hypr_covers(win: &Value, island: (f64, f64)) -> Option<bool> {
+/// on Hyprland ≥ 0.42; before, a bool plus `fullscreenMode` (0 fullscreen,
+/// 1 maximized). No window focused: `{}`.
+fn hypr_covers(win: &Value, island: (f64, f64)) -> Option<Cover> {
     let obj = win.as_object()?;
     if obj.is_empty() {
-        return Some(false);
+        return Some(Cover::None);
     }
-    let full = match &win["fullscreen"] {
-        Value::Bool(b) => *b,
-        v => v.as_i64().unwrap_or(0) > 0,
+    let kind = match &win["fullscreen"] {
+        Value::Bool(false) => Cover::None,
+        Value::Bool(true) if win["fullscreenMode"].as_i64() == Some(1) => Cover::Max,
+        Value::Bool(true) => Cover::Full,
+        v => match v.as_i64().unwrap_or(0) {
+            0 => Cover::None,
+            1 => Cover::Max,
+            _ => Cover::Full,
+        },
     };
     let (at, size) = (&win["at"], &win["size"]);
-    Some(full && inside(island, num(&at[0]), num(&at[1]), num(&size[0]), num(&size[1])))
+    let over = inside(island, num(&at[0]), num(&at[1]), num(&size[0]), num(&size[1]));
+    Some(if over { kind } else { Cover::None })
 }
 
 /// `j/cursorpos`: `{"x": …, "y": …}`.
@@ -127,7 +136,7 @@ fn hypr_cursor(v: &Value) -> Option<(f64, f64)> {
 
 /// The focused window, anywhere in the tree (tiled or floating), if it's
 /// fullscreen (on its output or global) over the island.
-fn sway_covers(tree: &Value, island: (f64, f64)) -> bool {
+fn sway_covers(tree: &Value, island: (f64, f64)) -> Cover {
     fn focused(node: &Value) -> Option<&Value> {
         if node["focused"].as_bool() == Some(true) {
             return Some(node);
@@ -138,10 +147,11 @@ fn sway_covers(tree: &Value, island: (f64, f64)) -> bool {
             .flatten()
             .find_map(focused)
     }
-    let Some(f) = focused(tree) else { return false };
+    let Some(f) = focused(tree) else { return Cover::None };
     let r = &f["rect"];
-    f["fullscreen_mode"].as_i64().unwrap_or(0) > 0
-        && inside(island, num(&r["x"]), num(&r["y"]), num(&r["width"]), num(&r["height"]))
+    let full = f["fullscreen_mode"].as_i64().unwrap_or(0) > 0
+        && inside(island, num(&r["x"]), num(&r["y"]), num(&r["width"]), num(&r["height"]));
+    if full { Cover::Full } else { Cover::None }
 }
 
 /// GET_OUTPUTS: the centre of the focused output.
@@ -160,15 +170,19 @@ mod tests {
     fn hyprland_fullscreen_or_maximized_over_the_island() {
         let island = (980.0, 5.0);
         let win = |full: Value, x: f64| json!({ "at": [x, 0], "size": [1920, 1080], "fullscreen": full });
-        assert_eq!(hypr_covers(&win(json!(2), 0.0), island), Some(true));
-        assert_eq!(hypr_covers(&win(json!(1), 0.0), island), Some(true));
-        assert_eq!(hypr_covers(&win(json!(true), 0.0), island), Some(true));
-        assert_eq!(hypr_covers(&win(json!(0), 0.0), island), Some(false));
-        assert_eq!(hypr_covers(&win(json!(false), 0.0), island), Some(false));
+        assert_eq!(hypr_covers(&win(json!(2), 0.0), island), Some(Cover::Full));
+        assert_eq!(hypr_covers(&win(json!(3), 0.0), island), Some(Cover::Full));
+        assert_eq!(hypr_covers(&win(json!(1), 0.0), island), Some(Cover::Max));
+        assert_eq!(hypr_covers(&win(json!(true), 0.0), island), Some(Cover::Full));
+        let mut old_max = win(json!(true), 0.0);
+        old_max["fullscreenMode"] = json!(1);
+        assert_eq!(hypr_covers(&old_max, island), Some(Cover::Max));
+        assert_eq!(hypr_covers(&win(json!(0), 0.0), island), Some(Cover::None));
+        assert_eq!(hypr_covers(&win(json!(false), 0.0), island), Some(Cover::None));
         // Fullscreen on the other monitor.
-        assert_eq!(hypr_covers(&win(json!(2), 1920.0), island), Some(false));
+        assert_eq!(hypr_covers(&win(json!(2), 1920.0), island), Some(Cover::None));
         // Nothing focused.
-        assert_eq!(hypr_covers(&json!({}), island), Some(false));
+        assert_eq!(hypr_covers(&json!({}), island), Some(Cover::None));
         assert_eq!(hypr_cursor(&json!({ "x": 2500, "y": 300 })), Some((2500.0, 300.0)));
     }
 
@@ -182,11 +196,11 @@ mod tests {
     #[test]
     fn sway_only_a_focused_fullscreen_window_over_the_island() {
         let island = (980.0, 5.0);
-        assert!(sway_covers(&tree(1, 0), island));
-        assert!(sway_covers(&tree(2, 0), island));
-        assert!(!sway_covers(&tree(0, 0), island));
-        assert!(!sway_covers(&tree(1, 1920), island));
-        assert!(!sway_covers(&json!({ "nodes": [] }), island));
+        assert_eq!(sway_covers(&tree(1, 0), island), Cover::Full);
+        assert_eq!(sway_covers(&tree(2, 0), island), Cover::Full);
+        assert_eq!(sway_covers(&tree(0, 0), island), Cover::None);
+        assert_eq!(sway_covers(&tree(1, 1920), island), Cover::None);
+        assert_eq!(sway_covers(&json!({ "nodes": [] }), island), Cover::None);
     }
 
     #[test]

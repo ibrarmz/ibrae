@@ -25,7 +25,7 @@ Una isla dinámica para **Windows y Linux** que vive arriba de tu pantalla: lo q
 - **Clima** en Inicio (Open-Meteo, sin cuenta): una tarjeta con temperatura, cielo, máxima y mínima, y un aviso en la píldora si va a llover en la próxima media hora. Al hacer clic muestra el pronóstico de las próximas 12 horas y de los próximos 3 días. Ocupa el lugar de la tarjeta de Focus, que vuelve mientras corre una sesión. Apagado por defecto.
 - **Focus** (pomodoro, apagado por defecto: se enciende en Ajustes → Secciones del dock), **notas rápidas** y **sistema** (CPU, memoria, disco, batería).
 - **Varios monitores:** en la pantalla que elijas, o siguiendo al cursor de un monitor a otro.
-- **No estorba:** sin actividad es una línea de 64 px; si el cursor solo pasa, se vuelve transparente y los clics atraviesan; se esconde con ventanas maximizadas.
+- **No estorba:** sin actividad es una línea de 64 px; si el cursor solo pasa, se vuelve transparente y los clics atraviesan; se esconde con ventanas maximizadas y desaparece en pantalla completa (juegos, videos).
 - **Ligera y privada:** ~150 MB de RAM, casi 0 % de CPU en reposo, sin cuentas ni servidores propios ([qué se conecta a internet](#privacidad-qué-se-conecta-a-internet)).
 - **Se actualiza sola** con firma verificada.
 
@@ -100,7 +100,7 @@ Para regrabar el GIF de arriba con datos de ejemplo (sin tu música, calendario 
 - **Hora:** automática (la que diga el sistema), 12 h o 24 h
 - **Pantalla** (con más de un monitor): la principal, una fija (se recuerda por su nombre aunque reconectes cables; si la desconectas, la isla espera en la principal) o **donde esté el cursor**: se muda al monitor donde dejes el cursor un segundo. En Linux con Wayland, "donde esté el cursor" solo ve el cursor sobre apps X11.
 - **Espera para abrir** al pasar el cursor, sin y con actividad (100 ms en 100 ms)
-- **Modo fantasma** y **esconder con ventanas maximizadas**
+- **Modo fantasma**, **esconder con ventanas maximizadas** y **no molestar en pantalla completa**
 - **Focus:** minutos de focus y de descanso (la regla del panel Focus también los guarda)
 - **Secciones del dock** visibles
 - **Volumen y brillo:** qué avisos salen en la píldora (volumen, brillo, salida de audio) y cuánto duran
@@ -135,7 +135,8 @@ Los hooks llaman a `island-hook`, un ejecutable de 200 KB que solo reenvía el e
 
 - **Sin actividad** es solo una línea de 64×5 px. Con música, focus o Claude trabajando muestra la píldora.
 - **Modo fantasma** (Windows): si el cursor solo pasa por encima, la isla se desvanece al 15 % y los clics van a lo que hay debajo. Se abre si dejas el cursor quieto 0.4 s (0.6 s si hay algo activo) o si mantienes `Ctrl`. En Linux se abre igual con la espera o `Ctrl`, pero la isla misma no deja pasar clics.
-- **Ventana maximizada o pantalla completa** en ese monitor: la isla sube y deja 2 px visibles. Se asoma sola cuando termina un focus o cuando Claude pide permiso.
+- **Ventana maximizada** en ese monitor: la isla sube y deja 2 px visibles. Se asoma sola cuando termina un focus o cuando Claude pide permiso.
+- **Pantalla completa** (juegos, videos): con "No molestar en pantalla completa" (encendido por defecto) la isla desaparece del todo y el borde no la abre. Solo salen los permisos de Claude y las reuniones a punto de empezar.
 
 ## Privacidad: qué se conecta a internet
 
@@ -169,7 +170,7 @@ Los hooks de Claude Code usan un canal local (named pipe / socket Unix), nunca l
 
 Las notas se guardan en `notes.md` dentro de la carpeta de datos de la app (`%APPDATA%\dev.dynamicisland.island` en Windows, `~/.local/share/dev.dynamicisland.island` en Linux). Mientras escribes, la isla no se cierra al sacar el cursor; se cierra al hacer clic en otra app, y en Windows le devuelve el teclado a la app donde estabas.
 
-En Linux con Wayland, la isla es una capa nativa de Wayland (layer-shell) en KDE Plasma, Hyprland, Sway y otros escritorios que la soportan: queda arriba del todo, encima del panel, nítida con escalado fraccionario y fuera de Alt+Tab. Necesita `gtk-layer-shell` (en Fedora y Bazzite ya viene; en Debian/Ubuntu es `libgtk-layer-shell0`, y los paquetes `.deb`/`.rpm` lo recomiendan); sin él, o en GNOME (que no la soporta), corre por XWayland como antes. Para forzar XWayland: `ISLAND_BACKEND=x11`. "Ventana maximizada" detecta todas las apps en KDE, Hyprland y Sway (en Sway, solo pantalla completa); en GNOME solo las apps X11. El modo "donde esté el cursor" sigue al cursor en KDE y Hyprland; en Sway sigue al monitor que tiene el foco, y en GNOME solo sobre apps X11.
+En Linux con Wayland, la isla es una capa nativa de Wayland (layer-shell) en KDE Plasma, Hyprland, Sway y otros escritorios que la soportan: queda arriba del todo, encima del panel, nítida con escalado fraccionario y fuera de Alt+Tab. Necesita `gtk-layer-shell` (en Fedora y Bazzite ya viene; en Debian/Ubuntu es `libgtk-layer-shell0`, y los paquetes `.deb`/`.rpm` lo recomiendan); sin él, o en GNOME (que no la soporta), corre por XWayland como antes. Para forzar XWayland: `ISLAND_BACKEND=x11`. "Ventana maximizada" detecta todas las apps en KDE, Hyprland y Sway (en Sway, solo pantalla completa), y distingue maximizada de pantalla completa; en GNOME solo las apps X11. El modo "donde esté el cursor" sigue al cursor en KDE y Hyprland; en Sway sigue al monitor que tiene el foco, y en GNOME solo sobre apps X11.
 
 ## Rendimiento medido (Windows 11, build release)
 

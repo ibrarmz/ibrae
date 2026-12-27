@@ -56,3 +56,18 @@ export function pillWidth({ acts, osd, agentAsks, agentsActive }) {
   if (first?.startsWith('claude') && agentsActive) return 380;
   return 290;
 }
+
+/**
+ * How the island sits given what the focused window on its monitor does
+ * (`covered`: 'none' | 'max' | 'full', from the core):
+ * - 'hidden': gone, no edge to open it (fullscreen with "No molestar").
+ * - 'tucked': slid up leaving 2 px, hovering the edge opens it.
+ * - 'shown'.
+ * Claude asking for permission and a meeting about to start always show.
+ */
+export function coverMode({ covered, hideWhenCovered, quiet, open, asking, alert, osdOn }) {
+  if (open || asking || alert) return 'shown';
+  if (covered === 'full' && quiet) return 'hidden';
+  if ((covered === 'max' || covered === 'full') && hideWhenCovered && !osdOn) return 'tucked';
+  return 'shown';
+}

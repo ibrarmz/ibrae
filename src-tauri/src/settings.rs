@@ -25,6 +25,9 @@ pub struct Settings {
     pub ghost: bool,
     /// Tuck the island away behind maximized / fullscreen windows.
     pub hide_when_covered: bool,
+    /// Fullscreen (games, video): hide it completely, no edge to open it, and
+    /// only Claude's permission prompts and meetings about to start show.
+    pub fullscreen_quiet: bool,
     pub focus_mins: u32,
     pub break_mins: u32,
     /// Dock sections shown (Inicio and Configuración are always there).
@@ -80,6 +83,7 @@ impl Default for Settings {
             dwell_busy: 600,
             ghost: true,
             hide_when_covered: true,
+            fullscreen_quiet: true,
             focus_mins: 25,
             break_mins: 5,
             // Focus is there to switch on in Ajustes, off for new installs:

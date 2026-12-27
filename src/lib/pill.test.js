@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { osdWidth, pillActs, pillWidth, waitInfo } from './pill.js';
+import { coverMode, osdWidth, pillActs, pillWidth, waitInfo } from './pill.js';
 
 const idle = { asking: false, cal: null, focusRunning: false, claudeStatus: undefined, playing: false, doneFresh: false, agentsActive: 0, osdOn: false, rainOn: false };
 const acts = (patch) => pillActs({ ...idle, ...patch });
@@ -125,5 +125,28 @@ describe('osdWidth', () => {
     expect(osdWidth({ kind: 'mute', muted: false, playing: false })).toBe(340); // unmuted: the volume bar again
     expect(osdWidth({ kind: 'output', muted: false, playing: false })).toBe(360);
     expect(osdWidth({ kind: 'brightness', muted: false, playing: true })).toBe(380);
+  });
+});
+
+describe('coverMode', () => {
+  const base = { covered: 'none', hideWhenCovered: true, quiet: true, open: false, asking: false, alert: false, osdOn: false };
+  it('fullscreen with "No molestar" hides it completely, even notices', () => {
+    expect(coverMode({ ...base, covered: 'full' })).toBe('hidden');
+    expect(coverMode({ ...base, covered: 'full', osdOn: true })).toBe('hidden');
+    expect(coverMode({ ...base, covered: 'full', hideWhenCovered: false })).toBe('hidden');
+  });
+  it('Claude asking and a meeting starting still show', () => {
+    expect(coverMode({ ...base, covered: 'full', asking: true })).toBe('shown');
+    expect(coverMode({ ...base, covered: 'full', alert: true })).toBe('shown');
+  });
+  it('maximized only tucks, and only with the setting on', () => {
+    expect(coverMode({ ...base, covered: 'max' })).toBe('tucked');
+    expect(coverMode({ ...base, covered: 'max', hideWhenCovered: false })).toBe('shown');
+    expect(coverMode({ ...base, covered: 'max', osdOn: true })).toBe('shown');
+    expect(coverMode({ ...base, covered: 'full', quiet: false })).toBe('tucked');
+  });
+  it('shown when nothing covers it or it is open', () => {
+    expect(coverMode(base)).toBe('shown');
+    expect(coverMode({ ...base, covered: 'full', open: true })).toBe('shown');
   });
 });

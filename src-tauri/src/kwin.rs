@@ -25,10 +25,10 @@ struct Island {
 
 #[interface(name = "dev.dynamicisland.Island")]
 impl Island {
-    /// Called by the KWin script when the active window starts / stops
-    /// covering the island's monitor (maximized or fullscreen).
-    fn covered(&self, covered: bool) {
-        crate::hit::set_covered(&self.win, covered);
+    /// Called by the KWin script when the active window on the island's
+    /// monitor changes between "none", "max" (maximized) and "full".
+    fn covered(&self, covered: &str) {
+        crate::hit::set_covered(&self.win, crate::hit::Cover::parse(covered));
     }
 
     /// Called by the KWin script when the cursor moves to another monitor
@@ -177,15 +177,16 @@ function pin() {{
     if (g.y !== top) w.frameGeometry = {{ x: g.x, y: top, width: g.width, height: g.height }};
 }}
 
+// "full" (fullscreen: games, video), "max" (fills the work area) or "none".
 function covers(w) {{
-    if (!w || w.desktopWindow || w.dock || w.minimized || !w.normalWindow) return false;
+    if (!w || w.desktopWindow || w.dock || w.minimized || !w.normalWindow) return "none";
     const out = islandOutput();
-    if (out && w.output !== out) return false;
-    if (w.fullScreen) return true;
+    if (out && w.output !== out) return "none";
+    if (w.fullScreen) return "full";
     const a = workspace.clientArea(KWin.MaximizeArea, w);
     const g = w.frameGeometry;
     return g.x <= a.x + 1 && g.y <= a.y + 1
-        && g.x + g.width >= a.x + a.width - 1 && g.y + g.height >= a.y + a.height - 1;
+        && g.x + g.width >= a.x + a.width - 1 && g.y + g.height >= a.y + a.height - 1 ? "max" : "none";
 }}
 
 function update() {{

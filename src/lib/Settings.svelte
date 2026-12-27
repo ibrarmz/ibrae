@@ -243,6 +243,10 @@
         <span>Esconder con ventanas maximizadas</span>
         {@render toggle(settings.hide_when_covered, 'Esconder con ventanas maximizadas', () => set({ hide_when_covered: !settings.hide_when_covered }))}
       </div>
+      <div class="row" title="Juegos y videos en pantalla completa: la isla desaparece y solo salen los permisos de Claude y las reuniones a punto de empezar">
+        <span>No molestar en pantalla completa</span>
+        {@render toggle(settings.fullscreen_quiet, 'No molestar en pantalla completa', () => set({ fullscreen_quiet: !settings.fullscreen_quiet }))}
+      </div>
     </section>
 
     <section>
